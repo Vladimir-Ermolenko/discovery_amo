@@ -145,11 +145,12 @@ async def webhook(request: Request):
                         logger.info(f"Answered with {cgpt_response_text}.")
             except (InterfaceError, PostgresError) as e:
                 logger.error(f"There was a connection error: {e}")
+                await whatcrm_manager.send_message(sender_id, config.get("DB_ERROR_MESSAGE"))
             except SQLAlchemyError as e:
                 logger.error(f"There was a global SQLAlchemy error: {e}")
+                await whatcrm_manager.send_message(sender_id, config.get("DB_ERROR_MESSAGE"))
             except Exception as e:
                 logger.exception(f"There was an unexpected error during DB transaction: {e}")
-            finally:
                 await whatcrm_manager.send_message(sender_id, config.get("DB_ERROR_MESSAGE"))
 
 
