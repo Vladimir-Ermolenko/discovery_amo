@@ -1,0 +1,133 @@
+import json
+
+import aiohttp
+from urllib.parse import urljoin
+
+class WhatcrmManager:
+    def __init__(self, tg_key, wa_key, base_url, webhook_url, session_manager):
+        self.tg_key = tg_key
+        self.wa_key = wa_key
+        self.base_url = base_url
+        self.webhook_url = webhook_url
+        self.session_manager = session_manager
+
+    async def get_webhook_address(self):
+        try:
+            response = await self.session_manager.get(urljoin(self.base_url, f"{self.tg_key}/webhook"))
+            response_formatted = response["webhook"]
+        except aiohttp.ClientResponseError as e:
+            response_formatted = e
+
+        return response_formatted
+
+    async def set_webhook(self, webhook_url):
+        try:
+            await self.session_manager.post(
+                urljoin(self.base_url, f"{self.tg_key}/webhook"),
+                headers={"Content-Type": "text/plain"},
+                data=json.dumps({"webhook": webhook_url})
+            )
+        except aiohttp.ClientResponseError as e:
+            print(e)
+
+    async def delete_webhook(self):
+        try:
+            await self.session_manager.post(
+                urljoin(self.base_url, f"{self.tg_key}/webhook"),
+                headers={"Content-Type": "text/plain"},
+                data=json.dumps({"webhook": ""})
+            )
+        except aiohttp.ClientResponseError as e:
+            print(e)
+
+    async def send_message(self, user_id, text, phone=None, send_seen=1, quoted_message=None, quoted_text=None):
+        try:
+            await self.session_manager.post(
+                urljoin(self.base_url, f"{self.tg_key}/sendMessage"),
+                data={"chatId": user_id, "body": text}
+            )
+        except aiohttp.ClientResponseError as e:
+            print(e)
+
+    async def get_chat_history(self, chat_id):
+        try:
+            # sending request twice as we usually get only 1 message in the first response
+            await self.session_manager.get(urljoin(self.base_url, f"{self.tg_key}/messages?chatId={chat_id}"))
+            response = await self.session_manager.get(
+                urljoin(self.base_url, f"{self.tg_key}/messages?chatId={chat_id}")
+            )
+        except aiohttp.ClientResponseError as e:
+            response = e
+
+        return response
+
+    @staticmethod
+    def get_event_type(event):
+        return list(event.keys())[0]
+
+    @staticmethod
+    def get_message_id(event):
+        return dict(list(event.values())[0][0]).get("id")
+
+    @staticmethod
+    def get_chat_id(event):
+        return dict(list(event.values())[0][0]).get("chatId")
+
+    @staticmethod
+    def get_sender_id(event):
+        return dict(list(event.values())[0][0]).get("senderId").get("userId")
+
+    @staticmethod
+    def get_timestamp(event):
+        return dict(list(event.values())[0][0]).get("timestamp")
+
+    @staticmethod
+    def get_chat_key(event):
+        return event.get("chat_key")
+
+    @staticmethod
+    def get_body(event):
+        return dict(list(event.values())[0][0]).get("body")
+
+    @staticmethod
+    def get_name(event):
+        return dict(list(event.values())[0][0]).get("sender").get("firstName")
+
+    @staticmethod
+    def get_surname(event):
+        return dict(list(event.values())[0][0]).get("sender").get("lastName")
+
+    @staticmethod
+    def get_user_name(event):
+        return dict(list(event.values())[0][0]).get("sender").get("usernames").get("editableUsername")
+
+    @staticmethod
+    def get_phone_number(event):
+        return dict(list(event.values())[0][0]).get("sender").get("phoneNumber")
+
+if __name__ == "__main__":
+    import asyncio
+    from utils.config_reader import ConfigReader
+    from utils.session_manager import SessionManager
+
+    config = ConfigReader(
+        config_rel_path="resources/config.yaml",
+        config_abs_path="/Users/voverm/PycharmProjects/discovery_amo/resources/config.yaml",
+        rel_path=False
+    ).get_config()
+
+    whatcrm_manager = WhatcrmManager(
+        tg_key=config.get("WHATCRM_TG_KEY"),
+        wa_key=config.get("WHATCRM_WA_KEY"),
+        base_url=config.get("WHATCRM_BASE_URL"),
+        webhook_url=config.get("WHATCRM_WEBHOOK_URL"),
+        session_manager=SessionManager(config.get("WHATCRM_XCRM_TOKEN"))
+    )
+
+    async def main():
+        await whatcrm_manager.session_manager.init_session()
+        # await whatcrm_manager.send_message(328571405, "Ответ")
+        response = await whatcrm_manager.get_chat_history(328571405)
+        print(response)
+
+    asyncio.run(main())

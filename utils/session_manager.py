@@ -1,0 +1,36 @@
+import aiohttp
+
+
+class SessionManager:
+    def __init__(self, token):
+        self.session = None
+        self.token = token
+
+    async def init_session(self):
+        """
+        Initializes a single ClientSession instance for reuse.
+        """
+        if self.session is None:
+            self.session = aiohttp.ClientSession(
+                headers={
+                    "X-Crm-Token": self.token
+                }
+            )
+
+    async def close_session(self):
+        """
+        Closes the ClientSession when shutting down.
+        """
+        if self.session:
+            await self.session.close()
+            self.session = None
+
+    async def get(self, url: str, **kwargs):
+        async with self.session.get(url, **kwargs) as response:
+            response.raise_for_status()
+            return await response.json()
+
+    async def post(self, url: str, **kwargs):
+        async with self.session.post(url, **kwargs) as response:
+            response.raise_for_status()
+            return await response.json()
