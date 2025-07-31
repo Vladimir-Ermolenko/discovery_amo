@@ -153,6 +153,7 @@ async def webhook(request: Request):
                 logger.exception(f"There was an unexpected error during DB transaction: {e}")
                 await whatcrm_manager.send_message(sender_id, config.get("DB_ERROR_MESSAGE"))
 
+        chatgpt_manager.clear_message_history()
 
     return response
 
