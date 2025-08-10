@@ -11,50 +11,52 @@ class WhatcrmManager:
         self.webhook_url = webhook_url
         self.session_manager = session_manager
 
-    async def get_webhook_address(self):
+    async def get_webhook_address(self, messenger):
         try:
-            response = await self.session_manager.get(urljoin(self.base_url, f"{self.tg_key}/webhook"))
+            response = await self.session_manager.get(
+                urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/webhook")
+            )
             response_formatted = response["webhook"]
         except aiohttp.ClientResponseError as e:
             response_formatted = e
 
         return response_formatted
 
-    async def set_webhook(self, webhook_url):
+    async def set_webhook(self, messenger, webhook_url):
         try:
             await self.session_manager.post(
-                urljoin(self.base_url, f"{self.tg_key}/webhook"),
+                urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/webhook"),
                 headers={"Content-Type": "text/plain"},
                 data=json.dumps({"webhook": webhook_url})
             )
         except aiohttp.ClientResponseError as e:
             print(e)
 
-    async def delete_webhook(self):
+    async def delete_webhook(self, messenger):
         try:
             await self.session_manager.post(
-                urljoin(self.base_url, f"{self.tg_key}/webhook"),
+                urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/webhook"),
                 headers={"Content-Type": "text/plain"},
                 data=json.dumps({"webhook": ""})
             )
         except aiohttp.ClientResponseError as e:
             print(e)
 
-    async def send_message(self, user_id, text, phone=None, send_seen=1, quoted_message=None, quoted_text=None):
+    async def send_message(self, messenger, user_id, text, phone=None, send_seen=1, quoted_message=None, quoted_text=None):
         try:
             await self.session_manager.post(
-                urljoin(self.base_url, f"{self.tg_key}/sendMessage"),
+                urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/sendMessage"),
                 data={"chatId": user_id, "body": text}
             )
         except aiohttp.ClientResponseError as e:
             print(e)
 
-    async def get_chat_history(self, chat_id):
+    async def get_chat_history(self, messenger, chat_id):
         try:
             # sending request twice as we usually get only 1 message in the first response
-            await self.session_manager.get(urljoin(self.base_url, f"{self.tg_key}/messages?chatId={chat_id}"))
+            await self.session_manager.get(urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/messages?chatId={chat_id}"))
             response = await self.session_manager.get(
-                urljoin(self.base_url, f"{self.tg_key}/messages?chatId={chat_id}")
+                urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/messages?chatId={chat_id}")
             )
         except aiohttp.ClientResponseError as e:
             response = e
@@ -66,6 +68,10 @@ class WhatcrmManager:
         return list(event.keys())[0]
 
     @staticmethod
+    def get_message_type(event):
+        return dict(list(event.values())[0][0]).get("type")
+
+    @staticmethod
     def get_message_id(event):
         return dict(list(event.values())[0][0]).get("id")
 
@@ -74,8 +80,11 @@ class WhatcrmManager:
         return dict(list(event.values())[0][0]).get("chatId")
 
     @staticmethod
-    def get_sender_id(event):
-        return dict(list(event.values())[0][0]).get("senderId").get("userId")
+    def get_sender_id(event, messenger):
+        if messenger == "tg":
+            return dict(list(event.values())[0][0]).get("senderId").get("userId")
+        else:
+            return dict(list(event.values())[0][0]).get("from")
 
     @staticmethod
     def get_timestamp(event):
@@ -90,20 +99,37 @@ class WhatcrmManager:
         return dict(list(event.values())[0][0]).get("body")
 
     @staticmethod
-    def get_name(event):
-        return dict(list(event.values())[0][0]).get("sender").get("firstName")
+    def get_name(event, messenger):
+        if messenger == "tg":
+            return dict(list(event.values())[0][0]).get("sender").get("firstName")
+        else:
+            return dict(list(event.values())[0][0]).get("senderName").split(" ")[0]
 
     @staticmethod
-    def get_surname(event):
-        return dict(list(event.values())[0][0]).get("sender").get("lastName")
+    def get_surname(event, messenger):
+        if messenger == "tg":
+            return dict(list(event.values())[0][0]).get("sender").get("lastName")
+        else:
+            full_name = dict(list(event.values())[0][0]).get("senderName").split(" ")
+            if len(full_name) == 1:
+                return  ""
+            else:
+                return full_name[-1]
 
     @staticmethod
-    def get_user_name(event):
-        return dict(list(event.values())[0][0]).get("sender").get("usernames").get("editableUsername")
+    def get_user_name(event, messenger):
+        if messenger == "tg":
+            return dict(list(event.values())[0][0]).get("sender").get("usernames").get("editableUsername")
+        else:
+            return ""
 
     @staticmethod
-    def get_phone_number(event):
-        return dict(list(event.values())[0][0]).get("sender").get("phoneNumber")
+    def get_phone_number(event, messenger):
+        if messenger == "tg":
+            return dict(list(event.values())[0][0]).get("sender").get("phoneNumber")
+        else:
+            return dict(list(event.values())[0][0]).get("from").split("@")[0]
+
 
 if __name__ == "__main__":
     import asyncio

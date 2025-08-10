@@ -20,7 +20,7 @@ from utils.session_manager import SessionManager
 from whatcrm.whatcrm_manager import WhatcrmManager
 from chatgpt.chatgpt_manager import ChatGPTManager
 
-from pg.models import messages_table, leads_table
+from pg.models import telegram_messages_table, telegram_leads_table, whatsapp_messages_table, whatsapp_leads_table
 
 
 config = ConfigReader(config_rel_path="resources/config.yaml").get_config()
@@ -44,19 +44,24 @@ chatgpt_manager = ChatGPTManager(
 engine = create_async_engine(config.get("DATABASE_URL"), echo=True)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
-TEST_USERS = [328571405, 201166622]
+TEST_USERS = [328571405, 201166622, "79231558945@c.us", "79607847744@c.us"]
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     """
-    Registers the webhook with WhatCRM on startup.
+    Registers the webhook with WhatCRM on startup and shutdown.
     """
     await whatcrm_manager.session_manager.init_session()
-    webhook_url = await whatcrm_manager.get_webhook_address()
-    logger.info(f"Current webhook address: {webhook_url}")
-    if webhook_url != whatcrm_manager.webhook_url:
-        await whatcrm_manager.set_webhook(whatcrm_manager.webhook_url)
-        logger.info(f"Webhook set to {whatcrm_manager.webhook_url}")
+    webhook_url_tg = await whatcrm_manager.get_webhook_address(messenger="tg")
+    webhook_url_wa = await whatcrm_manager.get_webhook_address(messenger="wa")
+    logger.info(f"Current Telegram webhook address: {webhook_url_tg}")
+    logger.info(f"Current WhatsApp webhook address: {webhook_url_wa}")
+    if webhook_url_tg != whatcrm_manager.webhook_url:
+        await whatcrm_manager.set_webhook(messenger="tg", webhook_url=whatcrm_manager.webhook_url)
+        logger.info(f"Telegram webhook set to {whatcrm_manager.webhook_url}")
+    if webhook_url_wa != whatcrm_manager.webhook_url:
+        await whatcrm_manager.set_webhook(messenger="wa", webhook_url=whatcrm_manager.webhook_url)
+        logger.info(f"WhatsApp webhook set to {whatcrm_manager.webhook_url}")
 
     yield
 
@@ -68,50 +73,82 @@ app = FastAPI(lifespan=lifespan)
 @app.post("/whatcrm")
 async def webhook(request: Request):
     """
-    Handles incoming updates from telegram through webhook via WhatCRM.
+    Handles incoming updates from whatcrm (telegram and whatsapp) through webhook
     """
     update = await request.json()
 
     # Respond to whatCRM immediately. It sends only one update though
     response = PlainTextResponse("ok", status_code=200)
 
+    # check whether we got a message
     if whatcrm_manager.get_event_type(update) == "messages":
+        chat_key = whatcrm_manager.get_chat_key(update)
+        if chat_key == whatcrm_manager.tg_key:
+            messenger = "tg"
+        else:
+            messenger = "wa"
+            # we get e2e notification as an update with type message so we skip it's processing
+            if whatcrm_manager.get_message_type(update) == "e2e_notification":
+                return response
+
         logger.info(f"Received update: {update}")
 
         message_id = whatcrm_manager.get_message_id(update)
-        sender_id = whatcrm_manager.get_sender_id(update)
+        sender_id = whatcrm_manager.get_sender_id(update, messenger=messenger)
         chat_id = whatcrm_manager.get_chat_id(update)
         timestamp = datetime.fromtimestamp(whatcrm_manager.get_timestamp(update), tz=timezone.utc)
-        chat_key = whatcrm_manager.get_chat_key(update)
         body = whatcrm_manager.get_body(update)
 
-        name = whatcrm_manager.get_name(update)
-        surname = whatcrm_manager.get_surname(update)
-        user_name = whatcrm_manager.get_user_name(update)
-        phone_number = whatcrm_manager.get_phone_number(update)
+        name = whatcrm_manager.get_name(update, messenger=messenger)
+        surname = whatcrm_manager.get_surname(update, messenger=messenger)
+        user_name = whatcrm_manager.get_user_name(update, messenger=messenger)
+        phone_number = whatcrm_manager.get_phone_number(update, messenger=messenger)
         created_at = datetime.now(timezone.utc)
 
         async with async_session() as session:
             try:
                 async with session.begin():
                     # Check if user_id exists
+                    if messenger == "tg":
+                        select_user_id = telegram_leads_table.c.user_id
+                        messages_table = telegram_messages_table
+                        where_messages_table = telegram_messages_table.c.chat_id == chat_id
+                        order_by = telegram_messages_table.c.timestamp.asc()
+                    else:
+                        select_user_id = whatsapp_leads_table.c.user_id
+                        messages_table = whatsapp_messages_table
+                        where_messages_table = whatsapp_messages_table.c.chat_id == chat_id
+                        order_by = whatsapp_messages_table.c.timestamp.asc()
+
                     result = await session.execute(
-                        select(leads_table.c.user_id).where(leads_table.c.user_id == sender_id).limit(1)
+                        select(select_user_id).where(select_user_id == sender_id).limit(1)
                     )
                     exists = result.first()
 
                     if not exists:
-                        await session.execute(
-                            insert(leads_table).values(
-                                user_id=sender_id,
-                                name=name,
-                                surname=surname,
-                                user_name=user_name,
-                                phone_number=phone_number,
-                                created_at=created_at
+                        if messenger == "tg":
+                            await session.execute(
+                                insert(telegram_leads_table).values(
+                                    user_id=sender_id,
+                                    name=name,
+                                    surname=surname,
+                                    user_name=user_name,
+                                    phone_number=phone_number,
+                                    created_at=created_at
+                                )
                             )
-                        )
-                        logger.info(f"User {user_name} was added to db.")
+                            logger.info(f"User {user_name} was added to {messenger} schema.")
+                        else:
+                            await session.execute(
+                                insert(whatsapp_leads_table).values(
+                                    user_id=sender_id,
+                                    name=name,
+                                    surname=surname,
+                                    phone_number=phone_number,
+                                    created_at=created_at
+                                )
+                            )
+                            logger.info(f"User {sender_id} was added to {messenger} schema.")
 
                     await session.execute(
                         insert(messages_table).values(
@@ -123,16 +160,16 @@ async def webhook(request: Request):
                             body=body
                         )
                     )
-                    logger.info(f"Message {message_id} was added to db.")
+                    logger.info(f"Message {message_id} was added to {messenger} schema.")
 
                     if sender_id in TEST_USERS:
                         message_history = await session.execute(
-                            select(messages_table).where(messages_table.c.chat_id == chat_id).order_by(messages_table.c.timestamp.asc())
+                            select(messages_table).where(where_messages_table).order_by(order_by)
                         )
                         rows = message_history.mappings().all()
 
                         for row in rows:
-                            if row.get("user_id") != 5803238221:
+                            if row.get("user_id") not in [5803238221, "79237751632@c.us"]:
                                 chatgpt_manager.update_message_history("incoming", text=row.get("body"),
                                                                        chat_id=row.get("chat_id"))
                             else:
@@ -141,17 +178,17 @@ async def webhook(request: Request):
 
                         cgpt_response_data = await chatgpt_manager.send_request(chat_id=chat_id, session=whatcrm_manager.session_manager.session)
                         cgpt_response_text = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
-                        await whatcrm_manager.send_message(sender_id, cgpt_response_text)
+                        await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=cgpt_response_text)
                         logger.info(f"Answered with {cgpt_response_text}.")
             except (InterfaceError, PostgresError) as e:
                 logger.error(f"There was a connection error: {e}")
-                await whatcrm_manager.send_message(sender_id, config.get("DB_ERROR_MESSAGE"))
+                await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=config.get("DB_ERROR_MESSAGE"))
             except SQLAlchemyError as e:
                 logger.error(f"There was a global SQLAlchemy error: {e}")
-                await whatcrm_manager.send_message(sender_id, config.get("DB_ERROR_MESSAGE"))
+                await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=config.get("DB_ERROR_MESSAGE"))
             except Exception as e:
                 logger.exception(f"There was an unexpected error during DB transaction: {e}")
-                await whatcrm_manager.send_message(sender_id, config.get("DB_ERROR_MESSAGE"))
+                await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=config.get("DB_ERROR_MESSAGE"))
 
         chatgpt_manager.clear_message_history()
 
