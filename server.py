@@ -235,7 +235,7 @@ async def webhook(request: Request):
                                 timeout=ClientTimeout(total=90)
                             )
 
-                            await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=selection)
+                            await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=selection.get("selection"))
 
 
             except (InterfaceError, PostgresError) as e:
