@@ -9,6 +9,7 @@ from fastapi.requests import Request
 from fastapi.responses import PlainTextResponse
 
 from aiohttp import ClientTimeout
+from aiohttp.client_exceptions import ContentTypeError
 
 from sqlalchemy import select, insert
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
@@ -246,6 +247,11 @@ async def webhook(request: Request):
                 logger.error(f"There was a global SQLAlchemy error: {e}")
                 if sender_id in TEST_USERS:
                     await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=config.get("DB_ERROR_MESSAGE"))
+            except ContentTypeError as e:
+                logger.error(f"No tours were found: {e}")
+                if sender_id in TEST_USERS:
+                    await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id,
+                                                       text=config.get("NO_TOURS_FOUND_MESSAGE"))
             except Exception as e:
                 logger.exception(f"There was an unexpected error during DB transaction: {e}")
                 if sender_id in TEST_USERS:
