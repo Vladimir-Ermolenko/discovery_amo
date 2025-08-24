@@ -44,12 +44,14 @@ class WhatcrmManager:
 
     async def send_message(self, messenger, user_id, text, phone=None, send_seen=1, quoted_message=None, quoted_text=None):
         try:
-            await self.session_manager.post(
+            response = await self.session_manager.post(
                 urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/sendMessage"),
                 data={"chatId": user_id, "body": text}
             )
+            return response
         except aiohttp.ClientResponseError as e:
             print(e)
+            return None
 
     async def get_chat_history(self, messenger, chat_id):
         try:
@@ -72,8 +74,11 @@ class WhatcrmManager:
         return dict(list(event.values())[0][0]).get("type")
 
     @staticmethod
-    def get_message_id(event):
-        return dict(list(event.values())[0][0]).get("id")
+    def get_message_id(event, event_type):
+        if event_type == "update":
+            return dict(list(event.values())[0][0]).get("id")
+        else:
+            return event.get("id")
 
     @staticmethod
     def get_chat_id(event):
@@ -87,8 +92,14 @@ class WhatcrmManager:
             return dict(list(event.values())[0][0]).get("from")
 
     @staticmethod
-    def get_timestamp(event):
-        return dict(list(event.values())[0][0]).get("timestamp")
+    def get_timestamp(event, event_type, messenger=None):
+        if event_type == "update":
+            return dict(list(event.values())[0][0]).get("timestamp")
+        else:
+            if messenger == "tg":
+                return event.get("msg").get("date")
+            else:
+                return event.get("msg").get("timestamp")
 
     @staticmethod
     def get_chat_key(event):

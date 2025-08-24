@@ -1,4 +1,5 @@
 import uvicorn
+import json
 
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager
@@ -6,6 +7,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.requests import Request
 from fastapi.responses import PlainTextResponse
+
+from aiohttp import ClientTimeout
 
 from sqlalchemy import select, insert
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
@@ -41,9 +44,13 @@ chatgpt_manager = ChatGPTManager(
     instructions=config.get("CHATGPT_INSTRUCTIONS")
 )
 
-engine = create_async_engine(config.get("DATABASE_URL"), echo=True)
+engine = create_async_engine(
+    config.get("DATABASE_URL"),
+    # echo=True
+)
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
+# here we will take leads from unsorted and probably move them into separate category like "AI bot"
 TEST_USERS = [328571405, 201166622, "79231558945@c.us", "79607847744@c.us"]
 
 @asynccontextmanager
@@ -93,10 +100,10 @@ async def webhook(request: Request):
 
         logger.info(f"Received update: {update}")
 
-        message_id = whatcrm_manager.get_message_id(update)
+        message_id = whatcrm_manager.get_message_id(update, event_type="update")
         sender_id = whatcrm_manager.get_sender_id(update, messenger=messenger)
         chat_id = whatcrm_manager.get_chat_id(update)
-        timestamp = datetime.fromtimestamp(whatcrm_manager.get_timestamp(update), tz=timezone.utc)
+        timestamp = datetime.fromtimestamp(whatcrm_manager.get_timestamp(update, event_type="update"), tz=timezone.utc)
         body = whatcrm_manager.get_body(update)
 
         name = whatcrm_manager.get_name(update, messenger=messenger)
@@ -150,17 +157,18 @@ async def webhook(request: Request):
                             )
                             logger.info(f"User {sender_id} was added to {messenger} schema.")
 
-                    await session.execute(
-                        insert(messages_table).values(
-                            message_id=message_id,
-                            timestamp=timestamp,
-                            chat_id=chat_id,
-                            user_id=sender_id,
-                            chat_key=chat_key,
-                            body=body
+                    if sender_id not in (5803238221, "79237751632@c.us"):
+                        await session.execute(
+                            insert(messages_table).values(
+                                message_id=message_id,
+                                timestamp=timestamp,
+                                chat_id=chat_id,
+                                user_id=sender_id,
+                                chat_key=chat_key,
+                                body=body
+                            )
                         )
-                    )
-                    logger.info(f"Message {message_id} was added to {messenger} schema.")
+                        logger.info(f"Message {message_id} was added to {messenger} schema.")
 
                     if sender_id in TEST_USERS:
                         message_history = await session.execute(
@@ -177,18 +185,71 @@ async def webhook(request: Request):
                                                                        chat_id=row.get("chat_id"))
 
                         cgpt_response_data = await chatgpt_manager.send_request(chat_id=chat_id, session=whatcrm_manager.session_manager.session)
-                        cgpt_response_text = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
-                        await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=cgpt_response_text)
-                        logger.info(f"Answered with {cgpt_response_text}.")
+                        cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
+                        answer = json.loads(cgpt_response_processed).get("next_message")
+
+                        whatcrm_response_dict = await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=answer)
+
+                        message_id = whatcrm_manager.get_message_id(whatcrm_response_dict, event_type="response")
+                        timestamp = datetime.fromtimestamp(whatcrm_manager.get_timestamp(
+                            whatcrm_response_dict,
+                            event_type="response",
+                            messenger=messenger
+                        ), tz=timezone.utc)
+                        if messenger == "tg":
+                            new_sender_id = 5803238221
+                        else:
+                            new_sender_id = "79237751632@c.us"
+                        body = cgpt_response_processed
+
+                        await session.execute(
+                            insert(messages_table).values(
+                                message_id=message_id,
+                                timestamp=timestamp,
+                                chat_id=chat_id,
+                                user_id=new_sender_id,
+                                chat_key=chat_key,
+                                body=body
+                            )
+                        )
+                        logger.info(f"Message {message_id} was added to {messenger} schema.")
+
+                        logger.info(f"Answered with {answer}.")
+
+                        if json.loads(cgpt_response_processed).get("all_answered") in ("1", 1):
+                            messages = ""
+                            message_history = await session.execute(
+                                select(messages_table).where(where_messages_table).order_by(order_by).limit(20)
+                            )
+                            rows = message_history.mappings().all()
+
+                            for row in rows:
+                                if row.get("user_id") not in [5803238221, "79237751632@c.us"]:
+                                    messages += row.get("body") + "\n"
+                                else:
+                                    messages += json.loads(row.get("body")).get("next_message") + "\n"
+
+                            selection = await whatcrm_manager.session_manager.post(
+                                "https://discovery.ru.tuna.am/build_selection",
+                                json={"chat_id": chat_id, "text": messages},
+                                timeout=ClientTimeout(total=90)
+                            )
+
+                            await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=selection)
+
+
             except (InterfaceError, PostgresError) as e:
                 logger.error(f"There was a connection error: {e}")
-                await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=config.get("DB_ERROR_MESSAGE"))
+                if sender_id in TEST_USERS:
+                    await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=config.get("DB_ERROR_MESSAGE"))
             except SQLAlchemyError as e:
                 logger.error(f"There was a global SQLAlchemy error: {e}")
-                await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=config.get("DB_ERROR_MESSAGE"))
+                if sender_id in TEST_USERS:
+                    await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=config.get("DB_ERROR_MESSAGE"))
             except Exception as e:
                 logger.exception(f"There was an unexpected error during DB transaction: {e}")
-                await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=config.get("DB_ERROR_MESSAGE"))
+                if sender_id in TEST_USERS:
+                    await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=config.get("DB_ERROR_MESSAGE"))
 
         chatgpt_manager.clear_message_history()
 
