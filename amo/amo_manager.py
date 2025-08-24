@@ -19,41 +19,29 @@ class AmoManager:
         if status_id:
             params["filter[statuses][0][status_id]"] = status_id
 
-        try:
-            response = await self.session_manager.get(
-                urljoin(self.base_url, "leads"),
-                headers=self.headers,
-                params=params
-            )
-            response_formatted = response
-        except aiohttp.ClientResponseError as e:
-            response_formatted = e
+        response = await self.session_manager.get(
+            urljoin(self.base_url, "leads"),
+            headers=self.headers,
+            params=params
+        )
 
-        return response_formatted
+        return response
 
     async def get_links(self, entity_id: str):
-        try:
-            response = await self.session_manager.get(
-                urljoin(self.base_url, f"leads/{entity_id}/links"),
-                headers=self.headers,
-            )
-            response_formatted = response
-        except aiohttp.ClientResponseError as e:
-            response_formatted = e
+        response = await self.session_manager.get(
+            urljoin(self.base_url, f"leads/{entity_id}/links"),
+            headers=self.headers,
+        )
 
-        return response_formatted
+        return response
 
     async def get_contact(self, contact_id):
-        try:
-            response = await self.session_manager.get(
-                urljoin(self.base_url, f"contacts/{contact_id}"),
-                headers=self.headers,
-            )
-            response_formatted = response
-        except aiohttp.ClientResponseError as e:
-            response_formatted = e
+        response = await self.session_manager.get(
+            urljoin(self.base_url, f"contacts/{contact_id}"),
+            headers=self.headers,
+        )
 
-        return response_formatted
+        return response
 
     @staticmethod
     def get_messenger_type(contact):
