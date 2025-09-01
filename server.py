@@ -273,7 +273,7 @@ async def webhook(request: Request):
                                 selection = await whatcrm_manager.session_manager.post(
                                     "https://discovery.ru.tuna.am/build_selection",
                                     json={"chat_id": chat_id, "text": messages},
-                                    timeout=ClientTimeout(total=90)
+                                    timeout=ClientTimeout(total=180)
                                 )
 
                                 await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=selection.get("selection"))
