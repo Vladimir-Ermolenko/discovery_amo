@@ -1,5 +1,6 @@
 import uvicorn
 import json
+import asyncio
 
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager
@@ -9,7 +10,7 @@ from fastapi.requests import Request
 from fastapi.responses import PlainTextResponse
 
 from aiohttp import ClientTimeout
-from aiohttp.client_exceptions import ContentTypeError
+from aiohttp.client_exceptions import ContentTypeError, ClientResponseError
 
 from sqlalchemy import select, insert
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
@@ -178,24 +179,36 @@ async def webhook(request: Request):
                         )
                         logger.info(f"Message {message_id} was added to {messenger} schema.")
 
-                    not_processed_ids = []
-                    try:
-                        not_processed_leads = amo_manager.get_leads("9280266", "74461334")
-                        for lead in not_processed_leads["_embedded"]["leads"]:
-                            links = await amo_manager.get_links(lead["id"])
-                            for link in links.get("_embedded").get("links"):
-                                if link.get("to_entity_type") == "contacts":
-                                    contact = await amo_manager.get_contact(link.get("to_entity_id"))
-                                    if contact.get("custom_fields_values"):
-                                        for custom_fields_value in contact.get("custom_fields_values"):
-                                            if custom_fields_value.get("field_code") == "PHONE":
-                                                not_processed_ids.append(
-                                                    custom_fields_value.get("values")[0].get("value").replace("+", "").replace("@", '')
-                                                )
-                    except ContentTypeError as e:
-                        logger.error(f"Couldn't get leads info due to this error: {e}")
-                    except Exception as e:
-                        logger.error(f"This error happend while getting leads: {e}")
+                    await asyncio.sleep(5)
+
+                    max_retries = 3
+                    retry_delay = 1
+                    for attempt in range(1, max_retries + 1):
+                        try:
+                            not_processed_ids = await amo_manager.get_not_processed_ids()
+
+                            logger.info(f"Not processed ids: {" ".join(not_processed_ids)}")
+                            logger.info(f"Current phone number: {phone_number}. Current user_id: {user_name}")
+
+                            break
+                        except ClientResponseError as e:
+                            if e.status == 429:
+                                # check if API returned Retry-After header
+                                retry_after = int(e.headers.get("Retry-After", retry_delay))
+                                logger.warning(
+                                    f"Rate limited (429). Retrying in {retry_after}s (attempt {attempt}/{max_retries})...")
+                                await asyncio.sleep(retry_after)
+                                retry_delay *= 2  # exponential backoff if no header
+                                continue
+                            else:
+                                logger.error(f"API error {e.status}: {e.message}")
+                                break  # don't retry on non-429 errors
+
+                        except Exception as e:
+                            logger.exception(f"Unexpected error on attempt {attempt}/{max_retries}: {e}")
+                            break
+                    else:
+                        logger.error("Failed to fetch not_processed_ids after maximum retries")
 
                     if phone_number in not_processed_ids or user_name in not_processed_ids:
                         if sender_id in TEST_USERS:
