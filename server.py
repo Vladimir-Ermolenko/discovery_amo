@@ -300,7 +300,7 @@ async def webhook(request: Request):
                                 new_sender_id = 5803238221
                             else:
                                 new_sender_id = "79237751632@c.us"
-                            body = cgpt_response_processed
+                            body = selection.get("selection")
 
                             async with async_session() as session:
                                 async with session.begin():
@@ -315,7 +315,7 @@ async def webhook(request: Request):
                                         )
                                     )
                             logger.info(f"Message {message_id} was added to {messenger} schema.")
-                            logger.info(f"Answered with {selection}.")
+                            logger.info(f"Answered with {selection.get("selection")}.")
 
                             # move to "processed by bot"
             except (InterfaceError, PostgresError) as e:
