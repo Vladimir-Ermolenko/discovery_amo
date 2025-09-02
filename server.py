@@ -266,7 +266,6 @@ async def webhook(request: Request):
                                     )
                                 )
                         logger.info(f"Message {message_id} was added to {messenger} schema.")
-
                         logger.info(f"Answered with {answer}.")
 
                         if json.loads(cgpt_response_processed).get("all_answered") in ("1", 1):
@@ -290,7 +289,33 @@ async def webhook(request: Request):
                                 timeout=ClientTimeout(total=180)
                             )
 
-                            await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=selection.get("selection"))
+                            whatcrm_response_dict = await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=selection.get("selection"))
+                            message_id = whatcrm_manager.get_message_id(whatcrm_response_dict, event_type="response")
+                            timestamp = datetime.fromtimestamp(whatcrm_manager.get_timestamp(
+                                whatcrm_response_dict,
+                                event_type="response",
+                                messenger=messenger
+                            ), tz=timezone.utc)
+                            if messenger == "tg":
+                                new_sender_id = 5803238221
+                            else:
+                                new_sender_id = "79237751632@c.us"
+                            body = cgpt_response_processed
+
+                            async with async_session() as session:
+                                async with session.begin():
+                                    await session.execute(
+                                        insert(messages_table).values(
+                                            message_id=message_id,
+                                            timestamp=timestamp,
+                                            chat_id=chat_id,
+                                            user_id=new_sender_id,
+                                            chat_key=chat_key,
+                                            body=body
+                                        )
+                                    )
+                            logger.info(f"Message {message_id} was added to {messenger} schema.")
+                            logger.info(f"Answered with {selection}.")
 
                             # move to "processed by bot"
             except (InterfaceError, PostgresError) as e:
