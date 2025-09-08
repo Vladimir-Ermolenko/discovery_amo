@@ -1,4 +1,4 @@
-from sqlalchemy import Table, Column, Text, MetaData, String, BigInteger
+from sqlalchemy import Table, Column, Text, MetaData, String, BigInteger, Integer
 from sqlalchemy.dialects.postgresql import TIMESTAMP, CHAR
 from sqlalchemy.sql import func
 
@@ -50,4 +50,13 @@ whatsapp_leads_table = Table(
     Column("surname", String(100), nullable=True),
     Column("phone_number", String(100), nullable=True),
     schema="whatsapp"
+)
+
+countries_table = Table(
+    "countries",
+    metadata,
+    Column("id", Integer, primary_key=True),
+    Column("month", Text, nullable=True),
+    Column("country", Text, nullable=True),
+    schema="public"
 )

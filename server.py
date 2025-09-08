@@ -12,7 +12,7 @@ from fastapi.responses import PlainTextResponse
 from aiohttp import ClientTimeout
 from aiohttp.client_exceptions import ContentTypeError, ClientResponseError
 
-from sqlalchemy import select, insert
+from sqlalchemy import select, insert, func
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -26,7 +26,7 @@ from whatcrm.whatcrm_manager import WhatcrmManager
 from chatgpt.chatgpt_manager import ChatGPTManager
 from amo.amo_manager import AmoManager
 
-from pg.models import telegram_messages_table, telegram_leads_table, whatsapp_messages_table, whatsapp_leads_table
+from pg.models import telegram_messages_table, telegram_leads_table, whatsapp_messages_table, whatsapp_leads_table, countries_table
 
 
 config = ConfigReader(config_rel_path="resources/config.yaml").get_config()
@@ -56,7 +56,7 @@ amo_manager = AmoManager(
 engine = create_async_engine(
     config.get("DATABASE_URL"),
     # echo=True
-    pool_pre_ping=True,           # <--- important: checks if connection is alive
+    pool_pre_ping=True,           # checks if connection is alive
     pool_recycle=1800,
     pool_timeout=30
 )
@@ -268,12 +268,13 @@ async def webhook(request: Request):
                         logger.info(f"Message {message_id} was added to {messenger} schema.")
                         logger.info(f"Answered with {answer}.")
 
-                        if json.loads(cgpt_response_processed).get("all_answered") in ("1", 1):
+                        cgpt_response_dict = json.loads(cgpt_response_processed)
+                        if cgpt_response_dict.get("all_answered") in ("1", 1):
                             messages = ""
                             async with async_session() as session:
                                 async with session.begin():
                                     message_history = await session.execute(
-                                        select(messages_table).where(where_messages_table).order_by(order_by).limit(20)
+                                        select(messages_table).where(where_messages_table).order_by(order_by).limit(25)
                                     )
                                     rows = message_history.mappings().all()
 
@@ -282,12 +283,31 @@ async def webhook(request: Request):
                                     messages += row.get("body") + "\n"
                                 else:
                                     messages += json.loads(row.get("body")).get("next_message") + "\n"
+                            if cgpt_response_dict.get("country_unknown") in ("1", 1):
+                                month_user = cgpt_response_dict.get("month")
+                                async with async_session() as session:
+                                    async with session.begin():
+                                        where_countries_table = countries_table.c.month == month_user.lower()
+                                        month_db = await session.execute(
+                                            select(countries_table.c.country).where(where_countries_table).order_by(func.random()).limit(1)
+                                        )
+                                        country = month_db.scalar_one_or_none()
 
-                            selection = await whatcrm_manager.session_manager.post(
-                                "https://discovery.ru.tuna.am/build_selection",
-                                json={"chat_id": chat_id, "text": messages},
-                                timeout=ClientTimeout(total=180)
-                            )
+                                messages += f"Страна: {country}"
+                                print(f"Added {country} as a country suggestion.")
+
+                            try:
+                                logger.debug(
+                                    f"Sending to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages}, indent=2)}")
+                                selection = await whatcrm_manager.session_manager.post(
+                                    "https://discovery.ru.tuna.am/build_selection",
+                                    json={"chat_id": chat_id, "text": messages},
+                                    timeout=ClientTimeout(total=180)
+                                )
+                            except ClientResponseError as e:
+                                body = await e.response.text() if e.response else None
+                                logger.error(f"API returned {e.status}: {e.message}, body={body}")
+                                raise
 
                             whatcrm_response_dict = await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=selection.get("selection"))
                             message_id = whatcrm_manager.get_message_id(whatcrm_response_dict, event_type="response")
