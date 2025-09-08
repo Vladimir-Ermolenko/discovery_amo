@@ -305,7 +305,6 @@ async def webhook(request: Request):
                                     timeout=ClientTimeout(total=180)
                                 )
                             except ClientResponseError as e:
-                                body = await e.response.text() if e.response else None
                                 logger.error(f"API returned {e.status}: {e.message}, body={body}")
                                 raise
 
