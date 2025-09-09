@@ -270,6 +270,7 @@ async def webhook(request: Request):
 
                         cgpt_response_dict = json.loads(cgpt_response_processed)
                         if cgpt_response_dict.get("all_answered") in ("1", 1):
+                            logger.info(f"Got all answers. Gathering history for chat {chat_id}")
                             messages = ""
                             async with async_session() as session:
                                 async with session.begin():
@@ -294,11 +295,12 @@ async def webhook(request: Request):
                                         country = month_db.scalar_one_or_none()
 
                                 messages += f"Страна: {country}"
-                                print(f"Added {country} as a country suggestion.")
+                                logger.info(f"Added {country} as a country suggestion.")
 
                             try:
                                 logger.debug(
-                                    f"Sending to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages}, indent=2)}")
+                                    f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages}, indent=2)}"
+                                )
                                 selection = await whatcrm_manager.session_manager.post(
                                     "https://discovery.ru.tuna.am/build_selection",
                                     json={"chat_id": chat_id, "text": messages},
