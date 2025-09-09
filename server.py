@@ -2,6 +2,7 @@ import uvicorn
 import json
 import asyncio
 
+from json import JSONDecodeError
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 
@@ -283,7 +284,10 @@ async def webhook(request: Request):
                                 if row.get("user_id") not in [5803238221, "79237751632@c.us"]:
                                     messages += row.get("body") + "\n"
                                 else:
-                                    messages += json.loads(row.get("body")).get("next_message") + "\n"
+                                    try:
+                                        messages += json.loads(row.get("body")).get("next_message") + "\n"
+                                    except JSONDecodeError as e:
+                                        messages += json.loads(row.get("body")) + "\n"
                             if cgpt_response_dict.get("country_unknown") in ("1", 1):
                                 month_user = cgpt_response_dict.get("month")
                                 async with async_session() as session:
