@@ -287,7 +287,7 @@ async def webhook(request: Request):
                                     try:
                                         messages += json.loads(row.get("body")).get("next_message") + "\n"
                                     except JSONDecodeError as e:
-                                        messages += json.loads(row.get("body")) + "\n"
+                                        messages += row.get("body") + "\n"
                             if cgpt_response_dict.get("country_unknown") in ("1", 1):
                                 month_user = cgpt_response_dict.get("month")
                                 async with async_session() as session:
