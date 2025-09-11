@@ -2,7 +2,7 @@ import uvicorn
 import json
 import asyncio
 
-from json import JSONDecodeError
+from json.decoder import JSONDecodeError
 from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 
@@ -237,7 +237,10 @@ async def webhook(request: Request):
                                                                chat_id=row.get("chat_id"))
 
                 cgpt_response_data = await chatgpt_manager.send_request(chat_id=chat_id, session=whatcrm_manager.session_manager.session)
-                cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
+                try:
+                    cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
+                except KeyError as e:
+                    logger.error(f"Got an unexpected response from OpenAI: {cgpt_response_data}")
                 answer = json.loads(cgpt_response_processed).get("next_message")
 
                 whatcrm_response_dict = await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=answer)
