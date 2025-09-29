@@ -310,7 +310,7 @@ async def webhook(request: Request):
                             f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages}, indent=2)}"
                         )
                         selection = await whatcrm_manager.session_manager.post(
-                            "https://discovery.ru.tuna.am/build_selection",
+                            "https://discovery-amo.ru/build_selection",
                             json={"chat_id": chat_id, "text": messages},
                             timeout=ClientTimeout(total=180)
                         )
