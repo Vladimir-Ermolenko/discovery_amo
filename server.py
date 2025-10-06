@@ -91,7 +91,7 @@ async def lifespan(application: FastAPI):
 app = FastAPI(lifespan=lifespan)
 
 @app.post("/whatcrm")
-async def webhook(request: Request):
+async def whatcrm_webhook(request: Request):
     """
     Handles incoming updates from whatcrm (telegram and whatsapp) through webhook
     """
@@ -101,6 +101,8 @@ async def webhook(request: Request):
 
     # Respond to whatCRM immediately. It sends only one update though
     response = PlainTextResponse("ok", status_code=200)
+
+    return response
 
     # check whether we got a message
     if whatcrm_manager.get_event_type(update) == "messages":
@@ -113,7 +115,7 @@ async def webhook(request: Request):
             if whatcrm_manager.get_message_type(update) == "e2e_notification":
                 return response
 
-        logger.info(f"Received update: {update}")
+        logger.info(f"Received update from WhatCRM: {update}")
 
         message_id = whatcrm_manager.get_message_id(update, event_type="update")
         sender_id = whatcrm_manager.get_sender_id(update, messenger=messenger)
@@ -368,6 +370,18 @@ async def webhook(request: Request):
     chatgpt_manager.clear_message_history()
 
     return response
+
+@app.post("/bothunter")
+async def bothunter_webhook(request: Request):
+    update = await request.json()
+
+    # Respond to whatCRM immediately. It sends only one update though
+    response = PlainTextResponse("ok", status_code=200)
+
+    logger.info(f"Received update from BotHunter: {update}")
+
+    return response
+
 
 async def ai_process():
     pass
