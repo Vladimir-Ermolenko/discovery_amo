@@ -5,9 +5,6 @@ from api.router import router as api_router
 
 from api.core.dependencies import whatcrm_manager, logger
 
-app = FastAPI(title="Discovery AMO Webhook Service")
-app.include_router(api_router, prefix="/api")
-
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     """
@@ -29,6 +26,11 @@ async def lifespan(application: FastAPI):
 
     await whatcrm_manager.session_manager.close_session()
     logger.info("Bot is shutting down...")
+
+
+app = FastAPI(title="Discovery AMO Webhook Service", lifespan=lifespan)
+app.include_router(api_router)
+
 
 if __name__ == "__main__":
     import uvicorn
