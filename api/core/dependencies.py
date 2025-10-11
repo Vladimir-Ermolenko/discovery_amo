@@ -28,7 +28,7 @@ chatgpt_manager = ChatGPTManager(
 )
 amo_manager = AmoManager(
     base_url=config.get("AMO_BASE_URL"),
-    token=config.get("TOKEN_AMO"),
+    token=config.get("TOKEN_AMO_SERVICE"),
     session_manager=session_manager
 )
 
