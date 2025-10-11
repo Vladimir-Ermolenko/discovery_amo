@@ -30,7 +30,7 @@ from amo.amo_manager import AmoManager
 from pg.models import telegram_messages_table, telegram_leads_table, whatsapp_messages_table, whatsapp_leads_table, countries_table
 
 
-config = ConfigReader(config_rel_path="resources/config.yaml").get_config()
+config = ConfigReader(config_rel_path="api/core/config.yaml").get_config()
 logger = LoggingConfigurator.get_logger(log_rel_path=config.get("LOG_REL_PATH"), log_file_name="info.log")
 session_manager = SessionManager(config.get("WHATCRM_XCRM_TOKEN"))
 
@@ -74,14 +74,14 @@ async def lifespan(application: FastAPI):
     await whatcrm_manager.session_manager.init_session()
     webhook_url_tg = await whatcrm_manager.get_webhook_address(messenger="tg")
     webhook_url_wa = await whatcrm_manager.get_webhook_address(messenger="wa")
-    logger.info(f"Current Telegram webhook address: {webhook_url_tg}")
-    logger.info(f"Current WhatsApp webhook address: {webhook_url_wa}")
+    logger.info(f"Current Telegram whatcrm webhook address: {webhook_url_tg}")
+    logger.info(f"Current WhatsApp whatcrm webhook address: {webhook_url_wa}")
     if webhook_url_tg != whatcrm_manager.webhook_url:
         await whatcrm_manager.set_webhook(messenger="tg", webhook_url=whatcrm_manager.webhook_url)
-        logger.info(f"Telegram webhook set to {whatcrm_manager.webhook_url}")
+        logger.info(f"Telegram whatcrm webhook set to {whatcrm_manager.webhook_url}")
     if webhook_url_wa != whatcrm_manager.webhook_url:
         await whatcrm_manager.set_webhook(messenger="wa", webhook_url=whatcrm_manager.webhook_url)
-        logger.info(f"WhatsApp webhook set to {whatcrm_manager.webhook_url}")
+        logger.info(f"WhatsApp whatcrm webhook set to {whatcrm_manager.webhook_url}")
 
     yield
 
@@ -101,8 +101,6 @@ async def whatcrm_webhook(request: Request):
 
     # Respond to whatCRM immediately. It sends only one update though
     response = PlainTextResponse("ok", status_code=200)
-
-    return response
 
     # check whether we got a message
     if whatcrm_manager.get_event_type(update) == "messages":

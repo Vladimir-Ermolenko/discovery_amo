@@ -140,31 +140,3 @@ class WhatcrmManager:
             return dict(list(event.values())[0][0]).get("sender").get("phoneNumber")
         else:
             return dict(list(event.values())[0][0]).get("from").split("@")[0]
-
-
-if __name__ == "__main__":
-    import asyncio
-    from utils.config_reader import ConfigReader
-    from utils.session_manager import SessionManager
-
-    config = ConfigReader(
-        config_rel_path="resources/config.yaml",
-        config_abs_path="/Users/voverm/PycharmProjects/discovery_amo/resources/config.yaml",
-        rel_path=False
-    ).get_config()
-
-    whatcrm_manager = WhatcrmManager(
-        tg_key=config.get("WHATCRM_TG_KEY"),
-        wa_key=config.get("WHATCRM_WA_KEY"),
-        base_url=config.get("WHATCRM_BASE_URL"),
-        webhook_url=config.get("WHATCRM_WEBHOOK_URL"),
-        session_manager=SessionManager(config.get("WHATCRM_XCRM_TOKEN"))
-    )
-
-    async def main():
-        await whatcrm_manager.session_manager.init_session()
-        # await whatcrm_manager.send_message(328571405, "Ответ")
-        response = await whatcrm_manager.get_chat_history(328571405)
-        print(response)
-
-    asyncio.run(main())
