@@ -160,9 +160,14 @@ async def process_webhook_whatcrm(payload: dict):
                     cgpt_response_data = await chatgpt_manager.send_request(chat_id=chat_id, session=whatcrm_manager.session_manager.session)
                     try:
                         cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
+                        answer = json.loads(cgpt_response_processed).get("next_message")
                     except KeyError as e:
-                        logger.error(f"Got an unexpected response from OpenAI: {cgpt_response_data}")
-                    answer = json.loads(cgpt_response_processed).get("next_message")
+                        logger.error(
+                            f"Got an unexpected response from OpenAI: {cgpt_response_data}. Error: {e}"
+                        )
+                        await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id,
+                                                           text=config.get("DB_ERROR_MESSAGE"))
+                        return
 
                     whatcrm_response_dict = await whatcrm_manager.send_message(messenger=messenger, user_id=sender_id, text=answer)
 
