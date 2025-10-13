@@ -216,7 +216,6 @@ async def process_webhook_whatcrm(payload: dict):
                                 try:
                                     messages += json.loads(row.get("body")).get("next_message") + "\n"
                                 except JSONDecodeError as e:
-                                    # messages += row.get("body") + "\n"
                                     messages += "Вот подборка туров по вашему запросу: ..." + "\n"
                         if cgpt_response_dict.get("country_unknown") in ("1", 1):
                             month_user = cgpt_response_dict.get("month")
