@@ -9,17 +9,18 @@ from api.core.dependencies import logger
 
 router = APIRouter()
 
-@router.post("/whatcrm")
-async def webhook_whatcrm_endpoint(request: Request):
-    try:
-        data = await request.json()
-    except JSONDecodeError:
-        return PlainTextResponse("ok", status_code=200)
+# @router.post("/whatcrm")
+# async def webhook_whatcrm_endpoint(request: Request):
+#     try:
+#         data = await request.json()
+#     except JSONDecodeError:
+#         return PlainTextResponse("ok", status_code=200)
+#
+#     result = await process_webhook_whatcrm(data)
+#
+#     return PlainTextResponse("ok", status_code=200)
 
-    result = await process_webhook_whatcrm(data)
-
-    return PlainTextResponse("ok", status_code=200)
-
+# endpoint to get messages from bothunter and create selection
 @router.post("/bothunter")
 async def bothunter_webhook(request: Request):
     try:
@@ -36,6 +37,26 @@ async def bothunter_webhook(request: Request):
             update = {}
 
     logger.info(f"Received update from BotHunter: {update}")
+
+    # Always respond OK
+    return PlainTextResponse("ok", status_code=200)
+
+@router.post("/telegram_amo")
+async def telegram_amo_webhook(request: Request):
+    try:
+        update = await request.json()
+    except JSONDecodeError:
+        try:
+            # Try to get raw body as text (for form-data or plain)
+            body = await request.body()
+            if body:
+                update = {"raw_body": body.decode("utf-8")}
+            else:
+                update = {}
+        except Exception:
+            update = {}
+
+    logger.info(f"Received update from AMO Telegram: {update}")
 
     # Always respond OK
     return PlainTextResponse("ok", status_code=200)
