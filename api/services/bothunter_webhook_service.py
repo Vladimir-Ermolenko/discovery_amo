@@ -15,7 +15,8 @@ async def process_webhook_bothunter(payload: dict):
         # get not_processed_ids
         try:
             not_processed_ids_dict = await amo_manager.get_not_processed_ids_safe()
-            logger.info(f"Not processed ids: {" ".join(not_processed_ids_dict)}")
+            not_processed_ids = [user_id["phone"] for user_id in not_processed_ids_dict.values()]
+            logger.info(f"Not processed ids: {" ".join(not_processed_ids)}")
         except ClientResponseError as e:
             logger.error(f"API error {e.status}: {e.message}")
             return
@@ -26,7 +27,6 @@ async def process_webhook_bothunter(payload: dict):
             logger.exception(f"Unexpected error: {e}")
             return
 
-        not_processed_ids = [user_id["phone"] for user_id in not_processed_ids_dict.values()]
         if user_name in not_processed_ids or phone_number in not_processed_ids:
             amo_id = ""
             for key, value in not_processed_ids_dict.items():
