@@ -2,7 +2,7 @@
 
 from json import JSONDecodeError
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, BackgroundTasks
 from fastapi.responses import PlainTextResponse
 from api.services.whatcrm_webhook_service import process_webhook_whatcrm
 from api.services.bothunter_webhook_service import process_webhook_bothunter
@@ -23,7 +23,7 @@ router = APIRouter()
 
 # endpoint to get messages from bothunter and create selection
 @router.post("/bothunter")
-async def bothunter_webhook(request: Request):
+async def bothunter_webhook(request: Request, background_tasks: BackgroundTasks):
     response = PlainTextResponse("ok", status_code=200)
 
     try:
@@ -44,7 +44,9 @@ async def bothunter_webhook(request: Request):
 
     logger.info(f"Received update from BotHunter: {update}")
 
-    result = await process_webhook_bothunter(update)
+    # result = await process_webhook_bothunter(update)
+    # Add the processing to background tasks
+    background_tasks.add_task(process_webhook_bothunter, update)
 
     # Always respond OK
     return response
