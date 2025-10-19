@@ -34,5 +34,5 @@ async def process_webhook_bothunter(payload: dict):
                     amo_id = key
 
             if amo_id:
-                notes = amo_manager.get_notes(amo_id)
+                notes = await amo_manager.get_notes(amo_id)
                 logger.info(f"Notes for {amo_id}: {notes}")
