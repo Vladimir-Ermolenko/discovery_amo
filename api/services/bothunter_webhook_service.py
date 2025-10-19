@@ -1,14 +1,18 @@
+import json
+
+from aiohttp import ClientTimeout
 from aiohttp.client_exceptions import ClientResponseError
-from sqlalchemy.testing.suite.test_reflection import users
 
 from pg.models import telegram_messages_table, telegram_leads_table, countries_table
-from api.core.dependencies import amo_manager, logger
+from api.core.dependencies import amo_manager, logger, whatcrm_manager
 
 async def process_webhook_bothunter(payload: dict):
+    # add filtering unprocessed by lead name from BotHunter request
     update = payload
 
     user_name = update.get("user_name")
     phone_number = update.get("phone_number").replace("+", "")
+    chat_id = update.get("chat_id")
 
     # check whether we got qizz info from bothunter
     if update.get("event_type") == "qizz_submitted":
@@ -35,4 +39,19 @@ async def process_webhook_bothunter(payload: dict):
 
             if amo_id:
                 notes = await amo_manager.get_notes(amo_id)
+                notes = notes.get("_embedded").get("notes")[0].get("params").get("text")
                 logger.info(f"Notes for {amo_id}: {notes}")
+                if user_name in ["voverm", "voverm_work"]:
+                    logger.info(
+                        f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': notes}, indent=2)}"
+                    )
+
+                    selection = await whatcrm_manager.session_manager.post(
+                        "https://discovery-amo.ru/build_selection",
+                        json={"chat_id": chat_id, "text": notes},
+                        timeout=ClientTimeout(total=180)
+                    )
+
+                    logger.info(selection.get("selection"))
+
+
