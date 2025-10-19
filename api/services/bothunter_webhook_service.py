@@ -34,7 +34,7 @@ async def process_webhook_bothunter(payload: dict):
         if user_name in not_processed_ids or phone_number in not_processed_ids:
             amo_id = ""
             for key, value in not_processed_ids_dict.items():
-                if value["phone"] == user_name or value["phone"] == phone_number:
+                if value.get("phone") == user_name or value.get("phone") == phone_number:
                     amo_id = key
 
             if amo_id:
