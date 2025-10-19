@@ -79,8 +79,8 @@ class AmoManager:
         for attempt in range(1, max_retries + 1):
             try:
                 not_processed_ids_dict = await self.get_not_processed_ids()
-                not_processed_ids = [user_id["phone"] for user_id in not_processed_ids_dict.values()]
-                return not_processed_ids
+                # not_processed_ids = [user_id["phone"] for user_id in not_processed_ids_dict.values()]
+                return not_processed_ids_dict
 
             except ClientResponseError as e:
                 if e.status == 429:
