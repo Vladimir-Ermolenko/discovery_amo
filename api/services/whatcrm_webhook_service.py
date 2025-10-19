@@ -19,9 +19,9 @@ async def process_webhook_whatcrm(payload: dict):
     """
     Handles incoming updates from whatcrm (telegram and whatsapp) through webhook
     """
-    not_processed_ids = []
-
     update = payload
+
+    not_processed_ids = []
 
     # check whether we got a message
     if whatcrm_manager.get_event_type(update) == "messages":
@@ -112,35 +112,19 @@ async def process_webhook_whatcrm(payload: dict):
 
                 await asyncio.sleep(5)
 
-                max_retries = 3
-                retry_delay = 1
-                for attempt in range(1, max_retries + 1):
-                    try:
-                        not_processed_ids = await amo_manager.get_not_processed_ids()
+                try:
+                    not_processed_ids_dict = await amo_manager.get_not_processed_ids_safe()
+                    not_processed_ids = [user_id["phone"] for user_id in not_processed_ids_dict.values()]
+                    logger.info(f"Not processed ids: {" ".join(not_processed_ids)}")
+                    logger.info(f"Current phone number: {phone_number}. Current user_id: {user_name}")
+                except ClientResponseError as e:
+                    logger.error(f"API error {e.status}: {e.message}")
+                except RuntimeError as e:
+                    logger.error(f"Failed to fetch not_processed_ids after maximum retries: {e}")
+                except Exception as e:
+                    logger.exception(f"Unexpected error: {e}")
 
-                        logger.info(f"Not processed ids: {" ".join(not_processed_ids)}")
-                        logger.info(f"Current phone number: {phone_number}. Current user_id: {user_name}")
-
-                        break
-                    except ClientResponseError as e:
-                        if e.status == 429:
-                            # check if API returned Retry-After header
-                            retry_after = int(e.headers.get("Retry-After", retry_delay))
-                            logger.warning(
-                                f"Rate limited (429). Retrying in {retry_after}s (attempt {attempt}/{max_retries})...")
-                            await asyncio.sleep(retry_after)
-                            retry_delay *= 2  # exponential backoff if no header
-                            continue
-                        else:
-                            logger.error(f"API error {e.status}: {e.message}")
-                            break  # don't retry on non-429 errors
-
-                    except Exception as e:
-                        logger.exception(f"Unexpected error on attempt {attempt}/{max_retries}: {e}")
-                        break
-                else:
-                    logger.error("Failed to fetch not_processed_ids after maximum retries")
-
+                # we probably don't need to continue if there is no data in not_processed_ids
                 if phone_number in not_processed_ids or user_name in not_processed_ids:
                     async with async_session() as session:
                         async with session.begin():

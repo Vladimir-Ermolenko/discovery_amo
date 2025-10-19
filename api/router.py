@@ -5,6 +5,7 @@ from json import JSONDecodeError
 from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 from api.services.whatcrm_webhook_service import process_webhook_whatcrm
+from api.services.bothunter_webhook_service import process_webhook_bothunter
 from api.core.dependencies import logger
 
 router = APIRouter()
@@ -12,17 +13,19 @@ router = APIRouter()
 # @router.post("/whatcrm")
 # async def webhook_whatcrm_endpoint(request: Request):
 #     try:
-#         data = await request.json()
+#         update = await request.json()
 #     except JSONDecodeError:
 #         return PlainTextResponse("ok", status_code=200)
 #
-#     result = await process_webhook_whatcrm(data)
+#     result = await process_webhook_whatcrm(update)
 #
 #     return PlainTextResponse("ok", status_code=200)
 
 # endpoint to get messages from bothunter and create selection
 @router.post("/bothunter")
 async def bothunter_webhook(request: Request):
+    response = PlainTextResponse("ok", status_code=200)
+
     try:
         update = await request.json()
     except JSONDecodeError:
@@ -36,10 +39,15 @@ async def bothunter_webhook(request: Request):
         except Exception:
             update = {}
 
+        logger.info(f"Non-JSON request from BotHunter: {update}")
+        return response
+
     logger.info(f"Received update from BotHunter: {update}")
 
+    result = await process_webhook_bothunter(update)
+
     # Always respond OK
-    return PlainTextResponse("ok", status_code=200)
+    return response
 
 @router.post("/telegram_amo")
 async def telegram_amo_webhook(request: Request):
