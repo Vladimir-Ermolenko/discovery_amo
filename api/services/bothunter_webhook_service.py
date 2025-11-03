@@ -65,12 +65,7 @@ async def process_webhook_bothunter(payload: dict):
                         f"Got params for chat_id {chat_id}: {web_params}"
                     )
 
-                    message = f"""
-                    Добрый день!
-                    Меня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.
-                    Получили от Вас заявку на подбор тура. Давайте уточним детали, чтобы мы точно подобрали то, что вам нужно.
-                    Вас интересует тур в {web_params.get("country")} из {web_params.get("departure")},
-                    """
+                    message = f"Добрый день!\nМеня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.\nПолучили от Вас заявку на подбор тура. Давайте уточним детали, чтобы мы точно подобрали то, что вам нужно.\nВас интересует тур в {web_params.get("country")} из {web_params.get("departure")},"
 
                     date_from = web_params.get("date_from")
                     date_to = web_params.get("date_to")
@@ -94,10 +89,7 @@ async def process_webhook_bothunter(payload: dict):
                     else:
                         message += f"\nна {adults} людей."
 
-                    message += """
-                    Если я где-то ошиблась, пожалуйста, поправьте. 
-                    Если всё корректно, то напишите об этом, пожалуйста, и я сформирую вам подборку туров.  
-                    """
+                    message += "Если я где-то ошиблась, пожалуйста, поправьте.\nЕсли всё корректно, то напишите об этом, пожалуйста, и я сформирую вам подборку туров."
 
                     logger.info(f"Message to send: {message}")
 
