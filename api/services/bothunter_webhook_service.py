@@ -39,7 +39,7 @@ async def process_webhook_bothunter(payload: dict):
 
             if amo_id:
                 notes = await amo_manager.get_notes(amo_id)
-                notes = notes.get("_embedded").get("notes")[0].get("params").get("text").encode('utf-8').decode('unicode_escape')
+                notes = notes.get("_embedded").get("notes")[0].get("params").get("text")
                 logger.info(f"Notes for {amo_id}: {notes}")
                 if user_name in ["voverm", "voverm_work"]:
                     # here we need to:
@@ -59,7 +59,7 @@ async def process_webhook_bothunter(payload: dict):
                     # we may not get some params here if there was no such info in notes. We need to ask directly if so
                     params = await whatcrm_manager.session_manager.post(
                         "https://discovery-amo.ru/get_params",
-                        json={"chat_id": chat_id, "text": notes},
+                        json={"chat_id": chat_id, "text": notes.encode('utf-8').decode('unicode_escape')},
                         timeout=ClientTimeout(total=180)
                     )
                     web_params = params.get("web_params")
