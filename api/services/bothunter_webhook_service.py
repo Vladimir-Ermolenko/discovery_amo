@@ -43,11 +43,13 @@ async def process_webhook_bothunter(payload: dict):
                 logger.info(f"Notes for {amo_id}: {notes}")
                 if user_name in ["voverm", "voverm_work"]:
                     # here we need to:
-                    #   1. send a message with greetings and question whether all the data is correct
+                    #   1. send a message with greetings and question whether all the data is correct ✅
                             # to do that we need to
                             #   1. get filled params from selection server
                             #   2. construct a message out of it
                     #   2. create chat in AMO
+                            #   1. create amo class method to do that
+                            #   2. do it
                     #   3. connect that conversation to contact
                     #   4. store greeting message with conversation_id and contact_id in DB
 
@@ -57,7 +59,7 @@ async def process_webhook_bothunter(payload: dict):
                     # we may not get some params here if there was no such info in notes. We need to ask directly if so
                     params = await whatcrm_manager.session_manager.post(
                         "https://discovery-amo.ru/get_params",
-                        json={"chat_id": chat_id, "text": notes},
+                        json={"chat_id": chat_id, "text": notes.encode('utf-8').decode('unicode_escape')},
                         timeout=ClientTimeout(total=180)
                     )
                     web_params = params.get("web_params")
@@ -65,7 +67,7 @@ async def process_webhook_bothunter(payload: dict):
                         f"Got params for chat_id {chat_id}: {web_params}"
                     )
 
-                    message = f"Добрый день!\nМеня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.\nПолучили от Вас заявку на подбор тура. Давайте уточним детали, чтобы мы точно подобрали то, что вам нужно.\nВас интересует тур в {web_params.get("country")} из {web_params.get("departure")},"
+                    message = f"Добрый день!\nМеня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.\n\nПолучили от Вас заявку на подбор тура. Давайте уточним детали, чтобы мы точно подобрали то, что вам нужно.\nВас интересует тур в {web_params.get("country")} из {web_params.get("departure")},"
 
                     date_from = web_params.get("date_from")
                     date_to = web_params.get("date_to")
@@ -89,7 +91,7 @@ async def process_webhook_bothunter(payload: dict):
                     else:
                         message += f"\nна {adults} людей."
 
-                    message += "Если я где-то ошиблась, пожалуйста, поправьте.\nЕсли всё корректно, то напишите об этом, пожалуйста, и я сформирую вам подборку туров."
+                    message += "\n\nЕсли я где-то ошиблась, пожалуйста, поправьте.\nЕсли всё корректно, то напишите об этом, пожалуйста, и я сформирую вам подборку туров."
 
                     logger.info(f"Message to send: {message}")
 
@@ -105,5 +107,3 @@ async def process_webhook_bothunter(payload: dict):
                     # )
                     #
                     # logger.info(selection.get("selection"))
-
-
