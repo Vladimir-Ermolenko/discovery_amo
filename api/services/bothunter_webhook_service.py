@@ -39,7 +39,7 @@ async def process_webhook_bothunter(payload: dict):
 
             if amo_id:
                 notes = await amo_manager.get_notes(amo_id)
-                notes = notes.get("_embedded").get("notes")[0].get("params").get("text").encode('utf-8').decode('unicode_escape').encode('latin1').decode('utf-8')
+                notes = notes.get("_embedded").get("notes")[0].get("params").get("text").encode('utf-8').decode('unicode_escape')
                 logger.info(f"Notes for {amo_id}: {notes}")
                 if user_name in ["voverm", "voverm_work"]:
                     # here we need to:
