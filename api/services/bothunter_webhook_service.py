@@ -54,12 +54,12 @@ async def process_webhook_bothunter(payload: dict):
                     #   4. store greeting message with conversation_id and contact_id in DB
 
                     logger.info(
-                        f"Sending request to get selection params: {json.dumps({"chat_id": chat_id, "text": notes}, indent=2)}"
+                        f"Sending request to get selection params: chat_id: {chat_id}, text: {notes}."
                     )
                     # we may not get some params here if there was no such info in notes. We need to ask directly if so
                     params = await whatcrm_manager.session_manager.post(
                         "https://discovery-amo.ru/get_params",
-                        json={"chat_id": chat_id, "text": notes.encode('utf-8').decode('unicode_escape')},
+                        json={"chat_id": chat_id, "text": notes},
                         timeout=ClientTimeout(total=180)
                     )
                     web_params = params.get("web_params")
