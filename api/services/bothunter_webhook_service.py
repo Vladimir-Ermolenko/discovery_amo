@@ -54,14 +54,53 @@ async def process_webhook_bothunter(payload: dict):
                     logger.info(
                         f"Sending request to get selection params: {json.dumps({"chat_id": chat_id, "text": notes}, indent=2)}"
                     )
+                    # we may not get some params here if there was no such info in notes. We need to ask directly if so
                     params = await whatcrm_manager.session_manager.post(
                         "https://discovery-amo.ru/get_params",
                         json={"chat_id": chat_id, "text": notes},
                         timeout=ClientTimeout(total=180)
                     )
+                    web_params = params.get("web_params")
                     logger.info(
-                        f"Got params for chat_id {chat_id}: {params}"
+                        f"Got params for chat_id {chat_id}: {web_params}"
                     )
+
+                    message = f"""
+                    Добрый день!
+                    Меня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.
+                    Получили от Вас заявку на подбор тура. Давайте уточним детали, чтобы мы точно подобрали то, что вам нужно.
+                    Вас интересует тур в {web_params.get("country")} из {web_params.get("departure")},
+                    """
+
+                    date_from = web_params.get("date_from")
+                    date_to = web_params.get("date_to")
+                    if date_from == date_to:
+                        message += f"\nначиная с {date_from},"
+                    else:
+                        message += f"\nв промежутке с {date_from} до {date_to},"
+
+                    nights_from = web_params.get("nights_from")
+                    nights_to = web_params.get("nights_to")
+                    if nights_from == 10 and nights_to == 10:
+                        message += "\nна 10 дней,"
+                    elif nights_from != nights_to:
+                        message += f"\nна {nights_from} – {nights_to} дней,"
+                    else:
+                        message += f"\nна {nights_from} и более дней,"
+
+                    adults = web_params.get("adults")
+                    if adults == 1:
+                        message += f"\nна {adults} человека."
+                    else:
+                        message += f"\nна {adults} людей."
+
+                    message += """
+                    Если я где-то ошиблась, пожалуйста, поправьте. 
+                    Если всё корректно, то напишите об этом, пожалуйста, и я сформирую вам подборку туров.  
+                    """
+
+                    logger.info(f"Message to send: {message}")
+
 
                     # messages = notes
                     # logger.info(
