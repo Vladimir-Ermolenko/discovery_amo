@@ -44,7 +44,6 @@ async def bothunter_webhook(request: Request, background_tasks: BackgroundTasks)
 
     logger.info(f"Received update from BotHunter: {update}")
 
-    # result = await process_webhook_bothunter(update)
     # Add the processing to background tasks
     background_tasks.add_task(process_webhook_bothunter, update)
 

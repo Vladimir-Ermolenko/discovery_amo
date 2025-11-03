@@ -42,18 +42,37 @@ async def process_webhook_bothunter(payload: dict):
                 notes = notes.get("_embedded").get("notes")[0].get("params").get("text")
                 logger.info(f"Notes for {amo_id}: {notes}")
                 if user_name in ["voverm", "voverm_work"]:
-                    messages = notes + "ночей 10-15"
+                    # here we need to:
+                    #   1. send a message with greetings and question whether all the data is correct
+                            # to do that we need to
+                            #   1. get filled params from selection server
+                            #   2. construct a message out of it
+                    #   2. create chat in AMO
+                    #   3. connect that conversation to contact
+                    #   4. store greeting message with conversation_id and contact_id in DB
 
                     logger.info(
-                        f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages}, indent=2)}"
+                        f"Sending request to get selection params: {json.dumps({"chat_id": chat_id, "text": notes}, indent=2)}"
                     )
-
-                    selection = await whatcrm_manager.session_manager.post(
-                        "https://discovery-amo.ru/build_selection",
-                        json={"chat_id": chat_id, "text": messages},
+                    params = await whatcrm_manager.session_manager.post(
+                        "https://discovery-amo.ru/get_params",
+                        json={"chat_id": chat_id, "text": notes},
                         timeout=ClientTimeout(total=180)
                     )
+                    logger.info(
+                        f"Got params for chat_id {chat_id}: {params}"
+                    )
 
-                    logger.info(selection.get("selection"))
+                    # messages = notes
+                    # logger.info(
+                    #     f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages}, indent=2)}"
+                    # )
+                    # selection = await whatcrm_manager.session_manager.post(
+                    #     "https://discovery-amo.ru/build_selection",
+                    #     json={"chat_id": chat_id, "text": messages},
+                    #     timeout=ClientTimeout(total=180)
+                    # )
+                    #
+                    # logger.info(selection.get("selection"))
 
 
