@@ -131,7 +131,7 @@ class AmoManager:
             }
         }
 
-        headers = self.prepare_headers(path=f"{self.scope_id}/chats", body=body, secret=self.chat_secret)
+        headers = await self.prepare_headers(path=f"{self.scope_id}/chats", body=body, secret=self.chat_secret)
 
         response = await self.session_manager.post(
             urljoin(self.chat_base_url, f"{self.scope_id}/chats"),
@@ -142,7 +142,7 @@ class AmoManager:
         # response.raise_for_status()
         return response
 
-    def prepare_headers(self, path: str, body: dict, secret: str) -> dict:
+    async def prepare_headers(self, path: str, body: dict, secret: str) -> dict:
         method = "POST"
         content_type = "application/json"
 
