@@ -1,3 +1,4 @@
+import uuid
 from utils.config_reader import ConfigReader
 from utils.logging_configurator import LoggingConfigurator
 from utils.session_manager import SessionManager
@@ -45,3 +46,15 @@ engine = create_async_engine(
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 TEST_USERS = [328571405, 201166622, "79231558945@c.us", "79607847744@c.us"]
+
+if __name__ == "__main__":
+    body = {
+        "conversation_id": str(uuid.uuid4()),
+        "user": {
+            "id": str(uuid.uuid4()),
+            "name": "bot"
+        }
+    }
+
+    headers = amo_manager.prepare_headers(f"{amo_manager.scope_id}/chats", body, amo_manager.chat_secret)
+    print(headers)

@@ -122,7 +122,7 @@ class AmoManager:
 
         return response
 
-    async def create_chat(self, telegram_chat_id, telegram_user_name, phone_number, lead_name):
+    async def create_chat(self):
         body = {
             "conversation_id": str(uuid.uuid4()),
             "user": {
@@ -131,7 +131,7 @@ class AmoManager:
             }
         }
 
-        headers = self.prepare_headers(f"{self.scope_id}/chats", body, self.chat_secret)
+        headers = self.prepare_headers(path=f"{self.scope_id}/chats", body=body, secret=self.chat_secret)
 
         response = await self.session_manager.post(
             urljoin(self.chat_base_url, f"{self.scope_id}/chats"),
