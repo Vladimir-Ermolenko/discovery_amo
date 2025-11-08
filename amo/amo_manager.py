@@ -131,10 +131,10 @@ class AmoManager:
             }
         }
 
-        headers = await self.prepare_headers(path=f"{self.scope_id}/chats", body=body, secret=self.chat_secret)
+        headers = self.prepare_headers(path=f"/v2/origin/custom/{self.scope_id}/chats", body=body, secret=self.chat_secret)
 
         response = await self.session_manager.post(
-            urljoin(self.chat_base_url, f"{self.scope_id}/chats"),
+            urljoin(self.chat_base_url, f"/v2/origin/custom/{self.scope_id}/chats"),
             headers=headers,
             json=body
         )
@@ -142,7 +142,8 @@ class AmoManager:
         # response.raise_for_status()
         return response
 
-    async def prepare_headers(self, path: str, body: dict, secret: str) -> dict:
+    @staticmethod
+    def prepare_headers(path: str, body: dict, secret: str) -> dict:
         method = "POST"
         content_type = "application/json"
 
@@ -151,10 +152,10 @@ class AmoManager:
         md5_hex = hashlib.md5(body_str.encode('utf-8')).hexdigest()
 
         # 2. RFC2822 date (UTC)
-        date_str = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")  # e.g., 'Fri, 08 Nov 2025 14:00:00 GMT'
+        date_str = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")  # e.g., 'Sat, 08 Nov 2025 14:00:00 +0000'
 
         # 3. String to sign
-        string_to_sign = "\n".join([method, md5_hex, content_type, date_str, urljoin(self.chat_base_url, path)])
+        string_to_sign = "\n".join([method, md5_hex, content_type, date_str, path])
 
         # 4. HMAC-SHA1
         signature_hex = hmac.new(
