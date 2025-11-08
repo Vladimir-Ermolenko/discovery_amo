@@ -68,7 +68,7 @@ async def process_webhook_bothunter(payload: dict):
                             lead = result.first()
 
                     if not lead:
-                        chat = amo_manager.create_chat(telegram_chat_id, telegram_user_name, phone_number, lead_name)
+                        chat = await amo_manager.create_chat(telegram_chat_id, telegram_user_name, phone_number, lead_name)
                         logger.info(f"Created chat for {telegram_chat_id}: {chat}")
 
                         chat_id = chat.get("id")
