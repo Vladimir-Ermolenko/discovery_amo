@@ -3,7 +3,7 @@ import asyncio
 import hmac
 import hashlib
 import uuid
-from email.utils import formatdate
+from datetime import datetime, timezone
 from typing import Optional
 from urllib.parse import urljoin
 from aiohttp.client_exceptions import ClientResponseError
@@ -151,7 +151,7 @@ class AmoManager:
         md5_hex = hashlib.md5(body_str.encode('utf-8')).hexdigest()
 
         # 2. RFC2822 date (UTC)
-        date_str = formatdate(timeval=None, localtime=False, usegmt=True)  # e.g., 'Fri, 08 Nov 2025 14:00:00 GMT'
+        date_str = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")  # e.g., 'Fri, 08 Nov 2025 14:00:00 GMT'
 
         # 3. String to sign
         string_to_sign = "\n".join([method, md5_hex, content_type, date_str, urljoin(self.chat_base_url, path)])
