@@ -1,4 +1,9 @@
+import json
 import asyncio
+import hmac
+import hashlib
+import uuid
+from email.utils import formatdate
 from typing import Optional
 from urllib.parse import urljoin
 from aiohttp.client_exceptions import ClientResponseError
@@ -7,9 +12,12 @@ from whatcrm.whatcrm_manager import WhatcrmManager
 
 
 class AmoManager:
-    def __init__(self, base_url, token, session_manager):
+    def __init__(self, base_url, token, chat_base_url, scope_id, chat_secret, session_manager):
         self.base_url = base_url
         self.token = token
+        self.chat_base_url = chat_base_url
+        self.scope_id = scope_id
+        self.chat_secret = chat_secret
         self.session_manager = session_manager
         self.headers = {
             "Authorization": f"Bearer {token}",
@@ -34,7 +42,7 @@ class AmoManager:
     async def get_links(self, entity_ids: list[str]):
         params = {"filter[entity_id][]": entity_ids}
         response = await self.session_manager.get(
-            urljoin(self.base_url, f"leads/links"),
+            urljoin(self.base_url, "leads/links"),
             headers=self.headers,
             params=params
         )
@@ -44,7 +52,7 @@ class AmoManager:
     async def get_contacts(self, contact_ids: list[str]):
         params = {"filter[id][]": contact_ids}
         response = await self.session_manager.get(
-            urljoin(self.base_url, f"contacts"),
+            urljoin(self.base_url, "contacts"),
             headers=self.headers,
             params=params
         )
@@ -107,12 +115,63 @@ class AmoManager:
     async def get_notes(self, contact_id):
         params = {"filter[entity_id][]": contact_id}
         response = await self.session_manager.get(
-            urljoin(self.base_url, f"leads/notes"),
+            urljoin(self.base_url, "leads/notes"),
             headers=self.headers,
             params=params
         )
 
         return response
+
+    async def create_chat(self, telegram_chat_id, telegram_user_name, phone_number, lead_name):
+        body = {
+            "conversation_id": str(uuid.uuid4()),
+            "user": {
+                "id": str(uuid.uuid4()),
+                "name": "bot"
+            }
+        }
+
+        headers = self.prepare_headers(f"{self.scope_id}/chats", body, self.chat_secret)
+
+        response = await self.session_manager.post(
+            urljoin(self.chat_base_url, f"{self.scope_id}/chats"),
+            headers=headers,
+            json=body
+        )
+
+        # response.raise_for_status()
+        return response
+
+    def prepare_headers(self, path: str, body: dict, secret: str) -> dict:
+        method = "POST"
+        content_type = "application/json"
+
+        # 1. MD5 of body (lowercase hex)
+        body_str = json.dumps(body, separators=(',', ':'))  # compact JSON
+        md5_hex = hashlib.md5(body_str.encode('utf-8')).hexdigest()
+
+        # 2. RFC2822 date (UTC)
+        date_str = formatdate(timeval=None, localtime=False, usegmt=True)  # e.g., 'Fri, 08 Nov 2025 14:00:00 GMT'
+
+        # 3. String to sign
+        string_to_sign = "\n".join([method, md5_hex, content_type, date_str, urljoin(self.chat_base_url, path)])
+
+        # 4. HMAC-SHA1
+        signature_hex = hmac.new(
+            secret.encode('utf-8'),
+            string_to_sign.encode('utf-8'),
+            hashlib.sha1
+        ).hexdigest()
+
+        # 5. Build headers
+        headers = {
+            "Date": date_str,
+            "Content-Type": content_type,
+            "Content-MD5": md5_hex,
+            "X-Signature": signature_hex,
+        }
+
+        return headers
 
     @staticmethod
     def get_messenger_type(contact):

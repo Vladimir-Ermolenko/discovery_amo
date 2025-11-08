@@ -1,5 +1,5 @@
 from sqlalchemy import Table, Column, Text, MetaData, String, BigInteger, Integer
-from sqlalchemy.dialects.postgresql import TIMESTAMP, CHAR
+from sqlalchemy.dialects.postgresql import TIMESTAMP, CHAR, UUID
 from sqlalchemy.sql import func
 
 # Metadata is a container for table definitions
@@ -59,4 +59,16 @@ countries_table = Table(
     Column("month", Text, nullable=True),
     Column("country", Text, nullable=True),
     schema="public"
+)
+
+bothunter_leads_table = Table(
+    "bothunter_leads",
+    metadata,
+    Column("telegram_chat_id", BigInteger),
+    Column("telegram_user_name", Text),
+    Column("phone_number", Text),
+    Column("lead_name", Text),
+    Column("chat_id", UUID),
+    Column("contact_id", BigInteger),
+    schema="amo"
 )
