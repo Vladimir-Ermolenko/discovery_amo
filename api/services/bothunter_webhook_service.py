@@ -63,7 +63,7 @@ async def process_webhook_bothunter(payload: dict):
                     async with async_session() as session:
                         async with session.begin():
                             result = await session.execute(
-                                select(bothunter_leads_table).where(bothunter_leads_table.c.telegram_chat_id == telegram_chat_id).limit(1)
+                                select(bothunter_leads_table).where(bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)).limit(1)
                             )
                             lead = result.first()
 
@@ -78,7 +78,7 @@ async def process_webhook_bothunter(payload: dict):
                             async with session.begin():
                                 await session.execute(
                                     insert(bothunter_leads_table).values(
-                                        telegram_chat_id=telegram_chat_id,
+                                        telegram_chat_id=int(telegram_chat_id),
                                         telegram_user_name=telegram_user_name,
                                         phone_number=phone_number,
                                         lead_name=lead_name,
