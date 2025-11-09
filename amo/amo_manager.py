@@ -4,6 +4,7 @@ import hmac
 import hashlib
 import uuid
 from datetime import datetime, timezone
+from email.utils import format_datetime
 from typing import Optional
 from urllib.parse import urljoin
 from aiohttp.client_exceptions import ClientResponseError
@@ -124,9 +125,9 @@ class AmoManager:
 
     async def create_chat(self):
         body = {
-            "conversation_id": str(uuid.uuid4()),
+            "conversation_id": str(uuid.uuid4().hex),
             "user": {
-                "id": str(uuid.uuid4()),
+                "id": str(uuid.uuid4().hex),
                 "name": "bot"
             }
         }
@@ -136,7 +137,7 @@ class AmoManager:
         response = await self.session_manager.post(
             urljoin(self.chat_base_url, f"/v2/origin/custom/{self.scope_id}/chats"),
             headers=headers,
-            json=body
+            data=json.dumps(body, separators=(",", ":"))
         )
 
         # response.raise_for_status()
@@ -148,28 +149,28 @@ class AmoManager:
         content_type = "application/json"
 
         # 1. MD5 of body (lowercase hex)
-        body_str = json.dumps(body, separators=(',', ':'))  # compact JSON
-        md5_hex = hashlib.md5(body_str.encode('utf-8')).hexdigest()
+        body_str = json.dumps(body, separators=(",", ":"))  # compact JSON
+        md5_hex = hashlib.md5(body_str.encode("utf-8")).hexdigest()
 
         # 2. RFC2822 date (UTC)
-        date_str = datetime.now(timezone.utc).strftime("%a, %d %b %Y %H:%M:%S +0000")  # e.g., 'Sat, 08 Nov 2025 14:00:00 +0000'
+        date_str = format_datetime(datetime.now(timezone.utc))  # e.g., 'Sat, 08 Nov 2025 14:00:00 +0000'
 
         # 3. String to sign
         string_to_sign = "\n".join([method, md5_hex, content_type, date_str, path])
 
         # 4. HMAC-SHA1
         signature_hex = hmac.new(
-            secret.encode('utf-8'),
-            string_to_sign.encode('utf-8'),
+            secret.encode("utf-8"),
+            string_to_sign.encode("utf-8"),
             hashlib.sha1
         ).hexdigest()
 
         # 5. Build headers
         headers = {
-            "Date": date_str,
             "Content-Type": content_type,
+            "Date": date_str,
             "Content-MD5": md5_hex,
-            "X-Signature": signature_hex,
+            "X-Signature": signature_hex
         }
 
         return headers

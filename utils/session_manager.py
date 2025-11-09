@@ -11,11 +11,7 @@ class SessionManager:
         Initializes a single ClientSession instance for reuse.
         """
         if self.session is None:
-            self.session = aiohttp.ClientSession(
-                headers={
-                    "X-Crm-Token": self.token
-                }
-            )
+            self.session = aiohttp.ClientSession()
 
     async def close_session(self):
         """
