@@ -47,17 +47,6 @@ async def process_webhook_bothunter(payload: dict):
                 notes = notes.get("_embedded").get("notes")[0].get("params").get("text")
                 logger.info(f"Notes for {amo_id}: {notes}")
                 if telegram_user_name in ["voverm", "voverm_work"]:
-                    # here we need to:
-                    #   1. send a message with greetings and question whether all the data is correct ✅
-                            # to do that we need to
-                            #   1. get filled params from selection server
-                            #   2. construct a message out of it
-                    #   2. create chat in AMO
-                            #   1. check if there is no chat for this user in DB
-                            #   2. create amo class method to create chat
-                            #   3. do it
-                    #   3. connect that conversation to contact
-                    #   4. store greeting message with conversation_id and contact_id in DB
 
                     # check if we have already created an AMO chat for this user and connected it to AMO contact
                     async with async_session() as session:
@@ -68,10 +57,10 @@ async def process_webhook_bothunter(payload: dict):
                             lead = result.first()
 
                     if not lead:
-                        chat = await amo_manager.create_chat()
-                        logger.info(f"Created chat for {telegram_chat_id}: {chat}")
+                        create_chat_response = await amo_manager.create_chat()
+                        logger.info(f"Created chat for {telegram_chat_id}: {create_chat_response}")
 
-                        chat_id = chat.get("id")
+                        chat_id = create_chat_response.get("id")
                         contact_id = not_processed_ids_dict.get(amo_id).get("contact_id")
                         # add lead to db
                         async with async_session() as session:
@@ -86,7 +75,9 @@ async def process_webhook_bothunter(payload: dict):
                                         contact_id=contact_id
                                     )
                                 )
-                        # amo_manager.connect_chat_to_contact()
+                        logger.info(f"Added lead with telegram_chat_id: {telegram_chat_id} to DB")
+                        connect_chat_response = amo_manager.connect_chat_to_contact(chat_id=chat_id, contact_id=contact_id)
+                        logger.info(f"Connected chat {chat_id} to contact {contact_id}. Response: {connect_chat_response}")
                     else:
                         logger.info(f"Lead for chat_id {telegram_chat_id} already exists")
 

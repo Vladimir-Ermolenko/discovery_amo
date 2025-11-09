@@ -3,9 +3,10 @@ import asyncio
 import hmac
 import hashlib
 import uuid
+import time
 from datetime import datetime, timezone
 from email.utils import format_datetime
-from typing import Optional
+from typing import Optional, Literal
 from urllib.parse import urljoin
 from aiohttp.client_exceptions import ClientResponseError
 
@@ -13,11 +14,12 @@ from whatcrm.whatcrm_manager import WhatcrmManager
 
 
 class AmoManager:
-    def __init__(self, base_url, token, chat_base_url, scope_id, chat_secret, session_manager):
+    def __init__(self, base_url, token, chat_base_url, scope_id, bot_id, chat_secret, session_manager):
         self.base_url = base_url
         self.token = token
         self.chat_base_url = chat_base_url
         self.scope_id = scope_id
+        self.bot_id = bot_id
         self.chat_secret = chat_secret
         self.session_manager = session_manager
         self.headers = {
@@ -132,7 +134,7 @@ class AmoManager:
             }
         }
 
-        headers = self.prepare_headers(path=f"/v2/origin/custom/{self.scope_id}/chats", body=body, secret=self.chat_secret)
+        headers = self.prepare_headers(path=f"/v2/origin/custom/{self.scope_id}/chats", body=body, secret=self.chat_secret, method="POST")
 
         response = await self.session_manager.post(
             urljoin(self.chat_base_url, f"/v2/origin/custom/{self.scope_id}/chats"),
@@ -143,9 +145,85 @@ class AmoManager:
         # response.raise_for_status()
         return response
 
+    async def connect_chat_to_contact(self, chat_id, contact_id):
+        body = [
+          {
+            "contact_id": contact_id,
+            "chat_id": chat_id
+          }
+        ]
+
+        response = await self.session_manager.post(
+            urljoin(self.base_url, "contacts/chats"),
+            headers=self.headers,
+            data=json.dumps(body)
+        )
+
+        return response
+
+    async def import_message(self, message_type: Literal["incoming", "outgoing"], chat_id: str, text: str):
+        body = {
+            "event_type": "new_message",
+            "payload": {
+                "timestamp": int(time.time()),
+                "msec_timestamp": int(time.time() * 1000),
+                "msgid": str(uuid.uuid4().hex),
+                "conversation_id": str(uuid.uuid4().hex),
+                "conversation_ref_id": chat_id,
+                "message": {
+                    "type": "text",
+                    "text": text
+                }
+            }
+        }
+
+        if message_type == "outgoing":
+            body["payload"]["sender"] = {
+                "id": str(uuid.uuid4().hex),
+                "ref_id": self.bot_id,
+                "name": "Bot"
+            }
+            body["payload"]["receiver"] = {
+                "id": str(uuid.uuid4().hex),
+                "name": "client"
+            }
+        elif message_type == "incoming":
+            body["payload"]["sender"] = {
+                "id": str(uuid.uuid4().hex),
+                "name": "client"
+            }
+
+        headers = self.prepare_headers(path=f"/v2/origin/custom/{self.scope_id}", body=body, secret=self.chat_secret, method="POST")
+
+        response = await self.session_manager.post(
+            urljoin(self.chat_base_url, f"/v2/origin/custom/{self.scope_id}"),
+            headers=headers,
+            data=json.dumps(body, separators=(",", ":"))
+        )
+
+        # response.raise_for_status()
+        return response
+
+    async def get_chat_history(self, chat_id):
+        body = {
+            "offset": 0,
+            "limit": 50
+        }
+
+        headers = self.prepare_headers(path=f"/v2/origin/custom/{self.scope_id}/chats/{chat_id}/history", body=body, secret=self.chat_secret, method="GET")
+
+        response = await self.session_manager.get(
+            urljoin(self.chat_base_url, f"/v2/origin/custom/{self.scope_id}/chats/{chat_id}/history"),
+            headers=headers,
+            data=json.dumps(body, separators=(",", ":"))
+        )
+
+        # response.raise_for_status()
+        return response
+
     @staticmethod
-    def prepare_headers(path: str, body: dict, secret: str) -> dict:
-        method = "POST"
+    def prepare_headers(path: str, body: dict, secret: str, method: Literal["POST", "GET"]) -> dict:
+        method = method.upper()
         content_type = "application/json"
 
         # 1. MD5 of body (lowercase hex)

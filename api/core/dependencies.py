@@ -31,6 +31,7 @@ amo_manager = AmoManager(
     token=config.get("TOKEN_AMO_TELEGRAM"),
     chat_base_url=config.get("AMO_CHAT_BASE_URL"),
     scope_id=config.get("AMO_CHAT_SCOPE_ID"),
+    bot_id=config.get("AMO_CHAT_BOT_ID"),
     chat_secret=config.get("AMO_CHAT_SECRET"),
     session_manager=session_manager
 )
