@@ -2,9 +2,8 @@ import aiohttp
 
 
 class SessionManager:
-    def __init__(self, token):
+    def __init__(self):
         self.session = None
-        self.token = token
 
     async def init_session(self):
         """

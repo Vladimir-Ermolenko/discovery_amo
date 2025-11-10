@@ -11,14 +11,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sess
 
 config = ConfigReader(config_rel_path="api/core/config.yaml").get_config()
 logger = LoggingConfigurator.get_logger(log_rel_path=config.get("LOG_REL_PATH"), log_file_name="info.log")
-session_manager = SessionManager(config.get("WHATCRM_XCRM_TOKEN"))
+session_manager = SessionManager()
 
 whatcrm_manager = WhatcrmManager(
     tg_key=config.get("WHATCRM_TG_KEY"),
     wa_key=config.get("WHATCRM_WA_KEY"),
     base_url=config.get("WHATCRM_BASE_URL"),
     webhook_url = config.get("WHATCRM_WEBHOOK_URL"),
-    session_manager=session_manager
+    session_manager=session_manager,
+    whatcrm_token=config.get("WHATCRM_XCRM_TOKEN")
 )
 chatgpt_manager = ChatGPTManager(
     url = config.get("CHATGPT_URL"),

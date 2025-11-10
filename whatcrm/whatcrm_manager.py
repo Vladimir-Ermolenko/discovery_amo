@@ -4,17 +4,19 @@ import aiohttp
 from urllib.parse import urljoin
 
 class WhatcrmManager:
-    def __init__(self, tg_key, wa_key, base_url, webhook_url, session_manager):
+    def __init__(self, tg_key, wa_key, base_url, webhook_url, session_manager, whatcrm_token):
         self.tg_key = tg_key
         self.wa_key = wa_key
         self.base_url = base_url
         self.webhook_url = webhook_url
         self.session_manager = session_manager
+        self.whatcrm_token = whatcrm_token
 
     async def get_webhook_address(self, messenger):
         try:
             response = await self.session_manager.get(
-                urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/webhook")
+                urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/webhook"),
+                headers={"X-Crm-Token": self.whatcrm_token},
             )
             response_formatted = response["webhook"]
         except aiohttp.ClientResponseError as e:
