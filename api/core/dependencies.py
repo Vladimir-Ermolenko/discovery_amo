@@ -5,6 +5,7 @@ from utils.session_manager import SessionManager
 from whatcrm.whatcrm_manager import WhatcrmManager
 from chatgpt.chatgpt_manager import ChatGPTManager
 from amo.amo_manager import AmoManager
+from telegram.telegram_manager import TelegramManager
 
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 
@@ -24,7 +25,7 @@ chatgpt_manager = ChatGPTManager(
     org_key=config.get("ORG_KEY_CHATGPT"),
     api_key=config.get("API_KEY_CHATGPT"),
     personality=config.get("CHATGPT_PERSONALITY"),
-    instructions=config.get("CHATGPT_INSTRUCTIONS")
+    instructions=config.get("CHATGPT_INSTRUCTIONS_WHATCRM")
 )
 amo_manager = AmoManager(
     base_url=config.get("AMO_BASE_URL"),
@@ -34,6 +35,9 @@ amo_manager = AmoManager(
     bot_id=config.get("AMO_CHAT_BOT_ID"),
     chat_secret=config.get("AMO_CHAT_SECRET"),
     session_manager=session_manager
+)
+telegram_manager = TelegramManager(
+    token=config.get("BOTHUNTER_TELEGRAM_TOKEN")
 )
 
 engine = create_async_engine(
