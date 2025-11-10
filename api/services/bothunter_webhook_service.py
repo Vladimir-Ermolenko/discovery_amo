@@ -54,7 +54,7 @@ async def process_webhook_bothunter(payload: dict):
                             result = await session.execute(
                                 select(bothunter_leads_table.c).where(bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)).limit(1)
                             )
-                            lead = result.first()
+                            lead = result.mappings().first()
 
                     if not lead:
                         create_chat_response = await amo_manager.create_chat()
@@ -86,7 +86,7 @@ async def process_webhook_bothunter(payload: dict):
                                     select(bothunter_leads_table.c).where(
                                         bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)).limit(1)
                                 )
-                                lead = result.first()
+                                lead = result.mappings().first()
                         chat_id = lead["chat_id"]
 
                     logger.info(
@@ -145,7 +145,7 @@ async def process_webhook_bothunter(payload: dict):
                     select(bothunter_leads_table.c).where(
                         bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)).limit(1)
                 )
-                lead = result.first()
+                lead = result.mappings().first()
         chat_id = lead["chat_id"]
 
         import_message_response = await amo_manager.import_message(message_type="incoming", chat_id=chat_id, text=message_content)
