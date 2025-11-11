@@ -163,7 +163,7 @@ async def process_webhook_bothunter(payload: dict):
                     else:
                         chatgpt_manager.update_message_history("outgoing", text=message.get("message").get("text"),
                                                                chat_id=telegram_chat_id)
-
+                messages_history_for_selection += "\nминималка"
                 cgpt_response_data = await chatgpt_manager.send_request(chat_id=telegram_chat_id,
                                                                         session=whatcrm_manager.session_manager.session)
                 try:
