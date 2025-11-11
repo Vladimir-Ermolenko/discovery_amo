@@ -120,7 +120,7 @@ async def process_webhook_bothunter(payload: dict):
                     else:
                         message += f"\n– на {nights_from} и более дней,"
 
-                    adults = web_params.get("adults")
+                    adults = int(web_params.get("adults"))
                     if adults == 1:
                         message += f"\n– на {adults} человека."
                     else:
