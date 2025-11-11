@@ -75,7 +75,7 @@ async def process_webhook_bothunter(payload: dict):
                                     )
                                 )
                         logger.info(f"Added lead with telegram_chat_id: {telegram_chat_id} to DB")
-                        connect_chat_response = amo_manager.connect_chat_to_contact(chat_id=chat_id, contact_id=contact_id)
+                        connect_chat_response = await amo_manager.connect_chat_to_contact(chat_id=chat_id, contact_id=contact_id)
                         logger.info(f"Connected chat {chat_id} to contact {contact_id}. Response: {connect_chat_response}")
                     else:
                         logger.info(f"Lead for chat_id {telegram_chat_id} already exists")
