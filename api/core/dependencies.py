@@ -27,7 +27,7 @@ chatgpt_manager = ChatGPTManager(
     org_key=config.get("ORG_KEY_CHATGPT"),
     api_key=config.get("API_KEY_CHATGPT"),
     personality=config.get("CHATGPT_PERSONALITY"),
-    instructions=config.get("CHATGPT_INSTRUCTIONS_WHATCRM")
+    instructions=config.get("CHATGPT_INSTRUCTIONS_BOTHUNTER")
 )
 amo_manager = AmoManager(
     base_url=config.get("AMO_BASE_URL"),
