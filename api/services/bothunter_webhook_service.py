@@ -87,7 +87,7 @@ async def process_webhook_bothunter(payload: dict):
                                         bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)).limit(1)
                                 )
                                 lead = result.mappings().first()
-                        chat_id = lead["chat_id"]
+                        chat_id = str(lead["chat_id"])
 
                     logger.info(
                         f"Sending request to get selection params: chat_id: {telegram_chat_id}, text: {notes}."
@@ -148,7 +148,7 @@ async def process_webhook_bothunter(payload: dict):
                 lead = result.mappings().first()
         if lead:
             if telegram_user_name in ["voverm", "voverm_work"]:
-                chat_id = lead["chat_id"]
+                chat_id = str(lead["chat_id"])
 
                 import_message_response = await amo_manager.import_message(message_type="incoming", chat_id=chat_id, text=message_content)
                 logger.info(f"Imported incoming message: {import_message_response}")
