@@ -45,7 +45,7 @@ async def process_webhook_bothunter(payload: dict):
                 notes = await amo_manager.get_notes(amo_id)
                 notes = notes.get("_embedded").get("notes")[0].get("params").get("text")
                 logger.info(f"Notes for {amo_id}: {notes}")
-                if telegram_user_name in ["voverm", "voverm_work"]:
+                if telegram_user_name.lower() in ["voverm", "voverm_work", "spellbreaker"]:
 
                     # check if we have already created an AMO chat for this user and connected it to AMO contact
                     async with async_session() as session:
@@ -146,7 +146,7 @@ async def process_webhook_bothunter(payload: dict):
                 )
                 lead = result.mappings().first()
         if lead:
-            if telegram_user_name in ["voverm", "voverm_work"]:
+            if telegram_user_name.lower() in ["voverm", "voverm_work", "spellbreaker"]:
                 chat_id = str(lead["chat_id"])
 
                 import_message_response = await amo_manager.import_message(message_type="incoming", chat_id=chat_id, text=message_content)
