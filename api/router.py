@@ -10,8 +10,9 @@ from api.core.dependencies import logger
 
 router = APIRouter()
 
-# @router.post("/whatcrm")
-# async def webhook_whatcrm_endpoint(request: Request):
+@router.post("/whatcrm")
+async def webhook_whatcrm_endpoint(request: Request):
+    pass
 #     try:
 #         update = await request.json()
 #     except JSONDecodeError:
