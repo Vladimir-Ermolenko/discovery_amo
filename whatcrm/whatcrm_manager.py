@@ -28,7 +28,7 @@ class WhatcrmManager:
         try:
             await self.session_manager.post(
                 urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/webhook"),
-                headers={"Content-Type": "text/plain"},
+                headers={"Content-Type": "text/plain", "X-Crm-Token": self.whatcrm_token},
                 data=json.dumps({"webhook": webhook_url})
             )
         except aiohttp.ClientResponseError as e:
@@ -38,7 +38,7 @@ class WhatcrmManager:
         try:
             await self.session_manager.post(
                 urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/webhook"),
-                headers={"Content-Type": "text/plain"},
+                headers={"Content-Type": "text/plain", "X-Crm-Token": self.whatcrm_token},
                 data=json.dumps({"webhook": ""})
             )
         except aiohttp.ClientResponseError as e:
@@ -48,6 +48,7 @@ class WhatcrmManager:
         try:
             response = await self.session_manager.post(
                 urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/sendMessage"),
+                headers={"X-Crm-Token": self.whatcrm_token},
                 data={"chatId": user_id, "body": text}
             )
             return response
@@ -60,7 +61,8 @@ class WhatcrmManager:
             # sending request twice as we usually get only 1 message in the first response
             await self.session_manager.get(urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/messages?chatId={chat_id}"))
             response = await self.session_manager.get(
-                urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/messages?chatId={chat_id}")
+                urljoin(self.base_url, f"{self.tg_key if messenger == 'tg' else self.wa_key}/messages?chatId={chat_id}"),
+                headers={"X-Crm-Token": self.whatcrm_token}
             )
         except aiohttp.ClientResponseError as e:
             response = e
