@@ -156,12 +156,12 @@ async def process_webhook_bothunter(payload: dict):
                 chat_history_sorted = sorted(chat_history_response["messages"], key=lambda x: x["timestamp"])
                 messages_history_for_selection = ""
                 for message in chat_history_sorted:
-                    messages_history_for_selection += message.get("text") + "\n"
+                    messages_history_for_selection += message.get("message").get("text") + "\n"
                     if message.get("sender").get("id") != amo_manager.bot_id:
-                        chatgpt_manager.update_message_history("incoming", text=message.get("text"),
+                        chatgpt_manager.update_message_history("incoming", text=message.get("message").get("text"),
                                                                chat_id=telegram_chat_id)
                     else:
-                        chatgpt_manager.update_message_history("outgoing", text=message.get("text"),
+                        chatgpt_manager.update_message_history("outgoing", text=message.get("message").get("text"),
                                                                chat_id=telegram_chat_id)
 
                 cgpt_response_data = await chatgpt_manager.send_request(chat_id=telegram_chat_id,
