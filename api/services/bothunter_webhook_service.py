@@ -1,5 +1,4 @@
 import json
-from multiprocessing.connection import answer_challenge
 
 from aiohttp import ClientTimeout
 from aiohttp.client_exceptions import ClientResponseError
