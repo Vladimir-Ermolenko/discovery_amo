@@ -186,14 +186,15 @@ async def process_webhook_bothunter(payload: dict):
                     logger.info(
                         f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2)}"
                     )
-                    selection = await whatcrm_manager.session_manager.post(
+                    selection_dict = await whatcrm_manager.session_manager.post(
                         "https://discovery-amo.ru/build_selection",
                         json={"chat_id": chat_id, "text": messages_history_for_selection},
                         timeout=ClientTimeout(total=180)
                     )
-                    await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection)
+                    selection_text = selection_dict.get("selection")
+                    await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection_text)
                     import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
-                                                                               text=selection)
+                                                                               text=selection_text)
                     logger.info(f"Imported outgoing message with selection: {import_message_response}")
 
     chatgpt_manager.clear_message_history()
