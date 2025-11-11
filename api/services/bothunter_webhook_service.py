@@ -146,52 +146,54 @@ async def process_webhook_bothunter(payload: dict):
                         bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)).limit(1)
                 )
                 lead = result.mappings().first()
-        chat_id = lead["chat_id"]
+        if lead:
+            if telegram_user_name in ["voverm", "voverm_work"]:
+                chat_id = lead["chat_id"]
 
-        import_message_response = await amo_manager.import_message(message_type="incoming", chat_id=chat_id, text=message_content)
-        logger.info(f"Imported incoming message: {import_message_response}")
+                import_message_response = await amo_manager.import_message(message_type="incoming", chat_id=chat_id, text=message_content)
+                logger.info(f"Imported incoming message: {import_message_response}")
 
-        chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
-        messages_history_for_selection = ""
-        for message in chat_history_response.get("messages"):
-            messages_history_for_selection += message.get("message").get("text") + "\n"
-            if message.get("sender").get("id") != amo_manager.bot_id:
-                chatgpt_manager.update_message_history("incoming", text=message.get("message").get("text"),
-                                                       chat_id=telegram_chat_id)
-            else:
-                chatgpt_manager.update_message_history("outgoing", text=message.get("message").get("text"),
-                                                       chat_id=telegram_chat_id)
+                chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
+                messages_history_for_selection = ""
+                for message in chat_history_response.get("messages"):
+                    messages_history_for_selection += message.get("message").get("text") + "\n"
+                    if message.get("sender").get("id") != amo_manager.bot_id:
+                        chatgpt_manager.update_message_history("incoming", text=message.get("message").get("text"),
+                                                               chat_id=telegram_chat_id)
+                    else:
+                        chatgpt_manager.update_message_history("outgoing", text=message.get("message").get("text"),
+                                                               chat_id=telegram_chat_id)
 
-        cgpt_response_data = await chatgpt_manager.send_request(chat_id=chat_id,
-                                                                session=whatcrm_manager.session_manager.session)
-        try:
-            cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
-            cgpt_response = json.loads(cgpt_response_processed)
-            answer = cgpt_response.get("next_message")
-            confirmed = int(cgpt_response.get("confirmed"))
-        except KeyError as e:
-            logger.error(
-                f"Got an unexpected response from OpenAI: {cgpt_response_data}. Error: {e}"
-            )
-            return
+                cgpt_response_data = await chatgpt_manager.send_request(chat_id=chat_id,
+                                                                        session=whatcrm_manager.session_manager.session)
+                try:
+                    cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
+                    cgpt_response = json.loads(cgpt_response_processed)
+                    answer = cgpt_response.get("next_message")
+                    confirmed = int(cgpt_response.get("confirmed"))
+                except KeyError as e:
+                    logger.error(
+                        f"Got an unexpected response from OpenAI: {cgpt_response_data}. Error: {e}"
+                    )
+                    return
 
-        await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
-        import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
-                                                                   text=answer)
-        logger.info(f"Imported outgoing message: {import_message_response}")
+                await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
+                import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
+                                                                           text=answer)
+                logger.info(f"Imported outgoing message: {import_message_response}")
 
-        if confirmed:
-            logger.info(
-                f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2)}"
-            )
-            selection = await whatcrm_manager.session_manager.post(
-                "https://discovery-amo.ru/build_selection",
-                json={"chat_id": chat_id, "text": messages_history_for_selection},
-                timeout=ClientTimeout(total=180)
-            )
-            await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection)
-            import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
-                                                                       text=selection)
-            logger.info(f"Imported outgoing message with selection: {import_message_response}")
+                if confirmed:
+                    logger.info(
+                        f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2)}"
+                    )
+                    selection = await whatcrm_manager.session_manager.post(
+                        "https://discovery-amo.ru/build_selection",
+                        json={"chat_id": chat_id, "text": messages_history_for_selection},
+                        timeout=ClientTimeout(total=180)
+                    )
+                    await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection)
+                    import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
+                                                                               text=selection)
+                    logger.info(f"Imported outgoing message with selection: {import_message_response}")
 
     chatgpt_manager.clear_message_history()
