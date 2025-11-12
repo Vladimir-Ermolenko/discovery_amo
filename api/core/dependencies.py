@@ -1,4 +1,3 @@
-import asyncio
 from utils.config_reader import ConfigReader
 from utils.logging_configurator import LoggingConfigurator
 from utils.session_manager import SessionManager
@@ -52,21 +51,3 @@ engine = create_async_engine(
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 TEST_USERS = [328571405, 201166622, "79231558945@c.us", "79607847744@c.us"]
-
-async def test():
-    await whatcrm_manager.session_manager.init_session()
-    # connect_resp = await amo_manager.connect_chat_to_contact(chat_id="408979dd-7f6a-40f7-806f-1c4385a278b3", contact_id=57513155)
-    # import_resp = await amo_manager.import_message(message_type="outgoing", chat_id="408979dd-7f6a-40f7-806f-1c4385a278b3", text="Тест")
-    # import_resp = await amo_manager.import_message(message_type="incoming",
-                                                   # chat_id="408979dd-7f6a-40f7-806f-1c4385a278b3", text="Тест ответ")
-    # await telegram_manager.send_message(chat_id=telegram_chat_id, text=message)
-    # message = "Добрый день!\nМеня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.\n\nПолучили от Вас заявку на подбор тура. Давайте уточним детали, чтобы мы точно подобрали то, что вам нужно.\nВас интересует тур:\n– в Таиланд из города Новосибирск,\n– в промежутке с 20.12.2025 до 25.12.2025,\n– на 10 – 14 дней,\n– на 2 человек.\n\nЕсли я где-то ошиблась, пожалуйста, поправьте.\nЕсли всё корректно, то напишите об этом, пожалуйста, и я сформирую вам подборку туров."
-    import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id="408979dd-7f6a-40f7-806f-1c4385a278b3",
-                                                               text="test")
-    logger.info(f"Imported outgoing message: {import_message_response}")
-    # chat_hist = await amo_manager.get_chat_history(chat_id="408979dd-7f6a-40f7-806f-1c4385a278b3")
-    return import_message_response
-
-if __name__ == "__main__":
-    result = asyncio.run(test())
-    print(result)

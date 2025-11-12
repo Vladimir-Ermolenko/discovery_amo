@@ -81,6 +81,9 @@ class AmoManager:
                         for custom_fields_value in contact.get("custom_fields_values"):
                             if custom_fields_value.get("field_code") == "PHONE":
                                 contact_ids[amo_id]["phone"] = custom_fields_value.get("values")[0].get("value").replace("+", "").replace("@", '')
+                            if custom_fields_value.get("field_name") == "tg_id":
+                                contact_ids[amo_id]["telegram_user_id"] = custom_fields_value.get("values")[0].get(
+                                    "value").replace("+", "").replace("@", '')
 
         return contact_ids
 

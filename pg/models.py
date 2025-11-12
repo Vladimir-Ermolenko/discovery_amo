@@ -70,5 +70,6 @@ bothunter_leads_table = Table(
     Column("lead_name", Text),
     Column("chat_id", UUID),
     Column("contact_id", BigInteger),
+    Column("telegram_user_id", BigInteger),
     schema="amo"
 )
