@@ -77,7 +77,7 @@ async def process_webhook_bothunter(payload: dict):
                                         lead_name=lead_name,
                                         chat_id=chat_id,
                                         contact_id=contact_id,
-                                        telegram_user_id=telegram_user_id
+                                        telegram_user_id=int(telegram_user_id)
                                     )
                                 )
                         logger.info(f"Added lead with telegram_chat_id: {telegram_chat_id} to DB")
