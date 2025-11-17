@@ -77,7 +77,7 @@ class TelegramManager:
                 elif adults == 2 and two_plus_adults:
                     message += "\n– на двух и более человек."
                 else:
-                    f"\n– на {adults} человек."
+                    message += f"\n– на {adults} человек."
 
             if list(necessary_params_dict.values()).count(None) == 0 and country != 0:
                 message += "\n\nЕсли я где-то ошиблась, пожалуйста, поправьте.\nЕсли всё корректно, то напишите об этом, пожалуйста, и я сформирую вам подборку туров."
