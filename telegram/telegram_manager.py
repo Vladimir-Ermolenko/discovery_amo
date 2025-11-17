@@ -22,3 +22,90 @@ class TelegramManager:
         Sends a text message using the bot instance.
         """
         await self.bot.send_message(chat_id=chat_id, text=text)
+
+    @staticmethod
+    def construct_greeting_message(params):
+        country = params.get("country")
+        departure = params.get("departure")
+        date_from = params.get("date_from")
+        date_to = params.get("date_to")
+        nights_from = params.get("nights_from")
+        nights_to = params.get("nights_to")
+        adults = params.get("adults")
+
+        necessary_params_dict = {
+            "county": country,
+            "departure": departure,
+            "date_from": date_from,
+            "date_to": date_to,
+            "nights_from": nights_from,
+            "nights_to": nights_to,
+            "adults": adults
+        }
+        if list(necessary_params_dict.values()).count(None) != len(necessary_params_dict):
+            message = f"Готово!\nНапомню, меня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.\n\nДавайте убедимся, что я все записала верно, чтобы мы точно подобрали то, что вам нужно."
+
+            if country:
+                message += f"\nВас интересует тур:\n– в {country}"
+            if departure:
+                message += f" из города {departure},"
+
+            if date_from and date_to:
+                if date_from == date_to:
+                    message += f"\n– начиная с {date_from},"
+                else:
+                    message += f"\n– в промежутке с {date_from} до {date_to},"
+
+            if nights_from and nights_to:
+                if nights_from == 10 and nights_to == 10:
+                    message += "\n– на 10 дней,"
+                elif nights_from == 5 and nights_to == 9:
+                    message += "\n– до 10 дней,"
+                elif nights_from == 14 and nights_to == 22:
+                    message += "\n– на 14 и более дней,"
+                else:
+                    message += f"\n– на {nights_from} – {nights_to} дней,"
+
+            two_plus_adults = False
+            if adults:
+                if adults == "2+":
+                    adults = int(adults.replace("+", ""))
+                    two_plus_adults = True
+
+                if adults == 1:
+                    message += f"\n– на {adults} человека."
+                elif adults == 2 and two_plus_adults:
+                    message += "\n– на двух и более человек."
+                else:
+                    f"\n– на {adults} человек."
+
+            if list(necessary_params_dict.values()).count(None) == 0:
+                message += "\n\nЕсли я где-то ошиблась, пожалуйста, поправьте.\nЕсли всё корректно, то напишите об этом, пожалуйста, и я сформирую вам подборку туров."
+            else:
+                message += "\n\nК сожалению, не смогла разобрать "
+                for param_name, param_value in necessary_params_dict.items():
+                    if param_value is None:
+                        if param_name == "country":
+                            message += "в какую страну хотели бы полететь. Подскажите, пожалуйста, куда ищем тур?"
+                        elif param_name == "departure":
+                            message += "из какого города хотели бы вылетать. Подскажите, пожалуйста, откуда смотрим вылет?"
+                        elif param_name == "date_from":
+                            message += "с какой даты ищем туры. Подскажите, пожалуйста, минимальную удобную дату вылета?"
+                        elif param_name == "date_to":
+                            message += "по какую дату ищем туры. Подскажите, пожалуйста, максимальную удобную дату вылета?"
+                        elif param_name == "nights_from":
+                            message += "на сколько дней хотели бы полететь. Подскажите, пожалуйста, какое минимальное количество дней рассматриваете?"
+                        elif param_name == "nights_to":
+                            message += "на сколько дней хотели бы полететь. Подскажите, пожалуйста, какое максимальное количество дней рассматриваете?"
+                        elif param_name == "adults":
+                            message += "сколько человек полетит. Подскажите, пожалуйста, на сколько человек ищем тур?"
+
+            message += "\n\nТакже, напишите, пожалуйста, как могу к Вам обращаться? Не высветилось имя("
+
+            if two_plus_adults:
+                message += "\n\nВы указали, что отдыхать поедут более двух человек. Подскажите, каким составом планируете полететь? Если среди туристов есть дети, то нам важен их возраст для правильного расчета😊"
+
+        else:
+            message = "Напомню, меня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery. К сожалению, совсем не удалось разобраться какой тур вас интересует.\nПодскажите, в какую страну планируете отправиться?\n\nТакже, напишите, пожалуйста, как могу к Вам обращаться? Не высветилось имя("
+
+        return message

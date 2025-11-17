@@ -47,8 +47,8 @@ async def process_webhook_bothunter(payload: dict):
                     amo_id = key
 
             if amo_id:
-                notes = await amo_manager.get_notes(amo_id)
-                notes = notes.get("_embedded").get("notes")[0].get("params").get("text")
+                notes_response = await amo_manager.get_notes(amo_id)
+                notes = notes_response.get("_embedded").get("notes")[0].get("params").get("text")
                 logger.info(f"Notes for {amo_id}: {notes}")
                 if telegram_user_name.lower() in ["voverm", "voverm_work", "spellbreaker"] or telegram_user_id in ["201166622", "328571405", "6540042411"]:
 
@@ -101,38 +101,13 @@ async def process_webhook_bothunter(payload: dict):
                     params = await whatcrm_manager.session_manager.post(
                         "https://discovery-amo.ru/get_params",
                         json={"chat_id": telegram_chat_id, "text": notes},
-                        timeout=ClientTimeout(total=180)
+                        timeout=ClientTimeout(total=30)
                     )
-                    web_params = params.get("web_params")
                     logger.info(
-                        f"Got params for chat_id {telegram_chat_id}: {web_params}"
+                        f"Got params for chat_id {telegram_chat_id}: {params}"
                     )
 
-                    message = f"Добрый день!\nМеня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.\n\nПолучили от Вас заявку на подбор тура. Давайте уточним детали, чтобы мы точно подобрали то, что вам нужно.\nВас интересует тур:\n– в {web_params.get("country")} из города {web_params.get("departure")},"
-
-                    date_from = web_params.get("date_from")
-                    date_to = web_params.get("date_to")
-                    if date_from == date_to:
-                        message += f"\n– начиная с {date_from},"
-                    else:
-                        message += f"\n– в промежутке с {date_from} до {date_to},"
-
-                    nights_from = web_params.get("nights_from")
-                    nights_to = web_params.get("nights_to")
-                    if nights_from == 10 and nights_to == 10:
-                        message += "\n– на 10 дней,"
-                    elif nights_from != nights_to:
-                        message += f"\n– на {nights_from} – {nights_to} дней,"
-                    else:
-                        message += f"\n– на {nights_from} и более дней,"
-
-                    adults = int(web_params.get("adults"))
-                    if adults == 1:
-                        message += f"\n– на {adults} человека."
-                    else:
-                        message += f"\n– на {adults} человек."
-
-                    message += "\n\nЕсли я где-то ошиблась, пожалуйста, поправьте.\nЕсли всё корректно, то напишите об этом, пожалуйста, и я сформирую вам подборку туров."
+                    message = telegram_manager.construct_greeting_message(params)
 
                     logger.info(f"Message to send: {message}")
 
