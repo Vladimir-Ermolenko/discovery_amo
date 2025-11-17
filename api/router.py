@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request, BackgroundTasks
 from fastapi.responses import PlainTextResponse
 from api.services.whatcrm_webhook_service import process_webhook_whatcrm
 from api.services.bothunter_webhook_service import process_webhook_bothunter
-from api.core.dependencies import logger
+from api.core.dependencies import logger, config
 
 router = APIRouter()
 
@@ -51,7 +51,7 @@ async def bothunter_webhook(request: Request, background_tasks: BackgroundTasks)
     # Always respond OK
     return response
 
-@router.post("/telegram_amo")
+@router.post(f"/telegram_amo/{config.get("AMO_CHAT_SCOPE_ID")}")
 async def telegram_amo_webhook(request: Request):
     try:
         update = await request.json()
