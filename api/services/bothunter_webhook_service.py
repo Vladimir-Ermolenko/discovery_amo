@@ -203,7 +203,7 @@ async def process_webhook_bothunter(payload: dict):
                             import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
                                                                                        text=selection_text)
                             logger.info(f"Imported outgoing message with selection: {import_message_response}")
-                            await amo_manager.move_deal(lead_id=amo_id, status_id_to_move="74461338")
+                            await amo_manager.move_deal(lead_id=amo_id, status_id_to_move=74461338)
                             logger.info(f"Moved lead: {import_message_response} to processed by bot")
 
     chatgpt_manager.clear_message_history()
