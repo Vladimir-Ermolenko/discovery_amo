@@ -1,3 +1,4 @@
+import random
 from aiogram import Bot, Dispatcher
 from aiogram.types import Message
 
@@ -49,7 +50,8 @@ class TelegramManager:
             "adults": adults
         }
         if list(necessary_params_dict.values()).count(None) != len(necessary_params_dict):
-            message = f"Готово!\nНапомню, меня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.\n\nДавайте убедимся, что я все записала верно, чтобы мы точно подобрали то, что вам нужно."
+            message_starts = ["Готово!", "Всё собрала!", "Всё получилось!"]
+            message = message_starts[random.randint(0, len(message_starts) - 1)] + "\nНапомню, меня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.\n\nДавайте убедимся, что я все записала верно, чтобы мы точно подобрали то, что вам нужно."
 
             if country:
                 message += f"\nВас интересует тур:\n– в {country}"

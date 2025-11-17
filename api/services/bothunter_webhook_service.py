@@ -1,4 +1,6 @@
 import json
+import asyncio
+import random
 
 from aiohttp import ClientTimeout
 from aiohttp.client_exceptions import ClientResponseError
@@ -38,9 +40,9 @@ async def process_webhook_bothunter(payload: dict):
         logger.exception(f"Unexpected error: {e}")
         return
 
-    if telegram_user_name in not_processed_ids or phone_number in not_processed_ids or telegram_user_id in not_processed_ids:
-        # check whether we got quiz info from bothunter or a message after that
-        if update.get("event_type") == "quiz_submitted":
+    # check whether we got quiz info from bothunter or a message after that
+    if update.get("event_type") == "quiz_submitted":
+        if telegram_user_name in not_processed_ids or phone_number in not_processed_ids or telegram_user_id in not_processed_ids:
             amo_id = ""
             for key, value in not_processed_ids_dict.items():
                 if value.get("phone") == telegram_user_name or value.get("phone") == phone_number or value.get("telegram_user_id") == telegram_user_id:
@@ -111,28 +113,30 @@ async def process_webhook_bothunter(payload: dict):
 
                     logger.info(f"Message to send: {message}")
 
+                    await asyncio.sleep(random.uniform(20, 40))
                     await telegram_manager.send_message(chat_id=telegram_chat_id, text=message)
                     import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
                                                                                text=message)
                     logger.info(f"Imported outgoing message: {import_message_response}")
 
-        elif update.get("event_type") == "new_message":
-            message_content = update.get("text")
+    elif update.get("event_type") == "new_message":
+        message_content = update.get("text")
 
-            async with async_session() as session:
-                async with session.begin():
-                    result = await session.execute(
-                        select(bothunter_leads_table.c).where(
-                            bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)).limit(1)
-                    )
-                    lead = result.mappings().first()
-            if lead:
-                if telegram_user_name.lower() in ["voverm", "voverm_work", "spellbreaker"] or telegram_user_id in ["201166622", "328571405", "6540042411"]:
-                    chat_id = str(lead["chat_id"])
+        async with async_session() as session:
+            async with session.begin():
+                result = await session.execute(
+                    select(bothunter_leads_table.c).where(
+                        bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)).limit(1)
+                )
+                lead = result.mappings().first()
+        if lead:
+            if telegram_user_name.lower() in ["voverm", "voverm_work", "spellbreaker"] or telegram_user_id in ["201166622", "328571405", "6540042411"]:
+                chat_id = str(lead["chat_id"])
 
-                    import_message_response = await amo_manager.import_message(message_type="incoming", chat_id=chat_id, text=message_content)
-                    logger.info(f"Imported incoming message: {import_message_response}")
+                import_message_response = await amo_manager.import_message(message_type="incoming", chat_id=chat_id, text=message_content)
+                logger.info(f"Imported incoming message: {import_message_response}")
 
+                if telegram_user_name in not_processed_ids or phone_number in not_processed_ids or telegram_user_id in not_processed_ids:
                     chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
                     chat_history_sorted = sorted(chat_history_response["messages"], key=lambda x: x["timestamp"])
                     messages_history_for_selection = ""
@@ -172,6 +176,7 @@ async def process_webhook_bothunter(payload: dict):
                         logger.info(f"Imported outgoing error message: {import_message_response}")
                         return
 
+                    await asyncio.sleep(random.uniform(7, 20))
                     await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
                     import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
                                                                                text=answer)
