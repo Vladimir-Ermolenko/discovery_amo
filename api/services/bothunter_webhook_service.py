@@ -137,64 +137,73 @@ async def process_webhook_bothunter(payload: dict):
                 logger.info(f"Imported incoming message: {import_message_response}")
 
                 if telegram_user_name in not_processed_ids or phone_number in not_processed_ids or telegram_user_id in not_processed_ids:
-                    chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
-                    chat_history_sorted = sorted(chat_history_response["messages"], key=lambda x: x["timestamp"])
-                    messages_history_for_selection = ""
-                    for message in chat_history_sorted:
-                        messages_history_for_selection += message.get("message").get("text") + "\n"
-                        if message.get("sender").get("id") != amo_manager.bot_id:
-                            chatgpt_manager.update_message_history("incoming", text=message.get("message").get("text"),
-                                                                   chat_id=telegram_chat_id)
-                        else:
-                            chatgpt_manager.update_message_history("outgoing",
-                                                                   text='{"next_message": "MESSAGE", "confirmed": ...}'.replace(
-                                                                       "MESSAGE", message.get("message").get("text")),
-                                                                   chat_id=telegram_chat_id)
-                    messages_history_for_selection += "\nминималка"
-                    cgpt_response_data = await chatgpt_manager.send_request(chat_id=telegram_chat_id,
-                                                                            session=whatcrm_manager.session_manager.session)
-                    try:
-                        cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
-                        logger.info(f"Preprocessed ChatGPT response: {cgpt_response_processed}")
-                        cgpt_response = json.loads(cgpt_response_processed)
-                        answer = cgpt_response.get("next_message")
-                        confirmed = int(cgpt_response.get("confirmed"))
-                    except KeyError as e:
-                        logger.error(
-                            f"Got an unexpected response from OpenAI: {cgpt_response_data}. Error: {e}"
-                        )
-                        await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                            text="Почему-то не получила ваше сообщение. Можете, пожалуйста, продублировать?")
-                        logger.info(f"Imported outgoing error message: {import_message_response}")
-                        return
-                    except json.decoder.JSONDecodeError as e:
-                        logger.error(
-                            f"Got a Non-JSON response from OpenAI: {cgpt_response_data}. Error: {e}"
-                        )
-                        await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                            text="Почему-то не получила ваше сообщение. Можете, пожалуйста, продублировать?")
-                        logger.info(f"Imported outgoing error message: {import_message_response}")
-                        return
+                    amo_id = ""
+                    for key, value in not_processed_ids_dict.items():
+                        if value.get("phone") == telegram_user_name or value.get("phone") == phone_number or value.get(
+                                "telegram_user_id") == telegram_user_id:
+                            amo_id = key
+                    if amo_id:
+                        chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
+                        chat_history_sorted = sorted(chat_history_response["messages"], key=lambda x: x["timestamp"])
+                        messages_history_for_selection = ""
+                        for message in chat_history_sorted:
+                            messages_history_for_selection += message.get("message").get("text") + "\n"
+                            if message.get("sender").get("id") != amo_manager.bot_id:
+                                chatgpt_manager.update_message_history("incoming", text=message.get("message").get("text"),
+                                                                       chat_id=telegram_chat_id)
+                            else:
+                                chatgpt_manager.update_message_history("outgoing",
+                                                                       text='{"next_message": "MESSAGE", "confirmed": ...}'.replace(
+                                                                           "MESSAGE", message.get("message").get("text")),
+                                                                       chat_id=telegram_chat_id)
+                        messages_history_for_selection += "\nминималка"
+                        cgpt_response_data = await chatgpt_manager.send_request(chat_id=telegram_chat_id,
+                                                                                session=whatcrm_manager.session_manager.session)
+                        try:
+                            cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
+                            logger.info(f"Preprocessed ChatGPT response: {cgpt_response_processed}")
+                            cgpt_response = json.loads(cgpt_response_processed)
+                            answer = cgpt_response.get("next_message")
+                            confirmed = int(cgpt_response.get("confirmed"))
+                        except KeyError as e:
+                            logger.error(
+                                f"Got an unexpected response from OpenAI: {cgpt_response_data}. Error: {e}"
+                            )
+                            await telegram_manager.send_message(chat_id=telegram_chat_id,
+                                                                text="Почему-то не получила ваше сообщение. Можете, пожалуйста, продублировать?")
+                            logger.info(f"Imported outgoing error message: {import_message_response}")
+                            return
+                        except json.decoder.JSONDecodeError as e:
+                            logger.error(
+                                f"Got a Non-JSON response from OpenAI: {cgpt_response_data}. Error: {e}"
+                            )
+                            await telegram_manager.send_message(chat_id=telegram_chat_id,
+                                                                text="Почему-то не получила ваше сообщение. Можете, пожалуйста, продублировать?")
+                            logger.info(f"Imported outgoing error message: {import_message_response}")
+                            return
 
-                    await asyncio.sleep(random.uniform(7, 20))
-                    await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
-                    import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
-                                                                               text=answer)
-                    logger.info(f"Imported outgoing message: {import_message_response}")
-
-                    if confirmed:
-                        logger.info(
-                            f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2)}"
-                        )
-                        selection_dict = await whatcrm_manager.session_manager.post(
-                            "https://discovery-amo.ru/build_selection",
-                            json={"chat_id": chat_id, "text": messages_history_for_selection},
-                            timeout=ClientTimeout(total=180)
-                        )
-                        selection_text = selection_dict.get("selection")
-                        await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection_text)
+                        await asyncio.sleep(random.uniform(7, 20))
+                        await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
                         import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
-                                                                                   text=selection_text)
-                        logger.info(f"Imported outgoing message with selection: {import_message_response}")
+                                                                                   text=answer)
+                        logger.info(f"Imported outgoing message: {import_message_response}")
+
+                        if confirmed:
+                            logger.info(
+                                f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2)}"
+                            )
+                            selection_dict = await whatcrm_manager.session_manager.post(
+                                "https://discovery-amo.ru/build_selection",
+                                json={"chat_id": chat_id, "text": messages_history_for_selection},
+                                timeout=ClientTimeout(total=180)
+                            )
+                            selection_text = selection_dict.get("selection")
+                            await asyncio.sleep(random.uniform(50, 70))
+                            await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection_text)
+                            import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
+                                                                                       text=selection_text)
+                            logger.info(f"Imported outgoing message with selection: {import_message_response}")
+                            await amo_manager.move_deal(lead_id=amo_id, status_id_to_move="74461338")
+                            logger.info(f"Moved lead: {import_message_response} to processed by bot")
 
     chatgpt_manager.clear_message_history()

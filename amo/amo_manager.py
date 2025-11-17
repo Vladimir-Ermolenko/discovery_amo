@@ -128,6 +128,19 @@ class AmoManager:
 
         return response
 
+    async def move_deal(self, lead_id, status_id_to_move):
+        body = {
+            "status_id": status_id_to_move
+        }
+        response = await self.session_manager.patch(
+            urljoin(self.base_url, f"leads/{lead_id}"),
+            headers=self.headers,
+            data=json.dumps(body, separators=(",", ":"))
+        )
+
+        return response
+
+
     async def create_chat(self):
         body = {
             "conversation_id": str(uuid.uuid4().hex),

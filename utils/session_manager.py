@@ -29,3 +29,8 @@ class SessionManager:
         async with self.session.post(url, **kwargs) as response:
             response.raise_for_status()
             return await response.json()
+
+    async def patch(self, url: str, **kwargs):
+        async with self.session.patch(url, **kwargs) as response:
+            response.raise_for_status()
+            return await response.json()
