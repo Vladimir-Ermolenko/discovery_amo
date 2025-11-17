@@ -32,6 +32,8 @@ class TelegramManager:
         nights_from = params.get("nights_from")
         nights_to = params.get("nights_to")
         adults = params.get("adults")
+        if adults is not None:
+            adults = int(adults)
 
         necessary_params_dict = {
             "county": country,
