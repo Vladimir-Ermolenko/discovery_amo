@@ -143,7 +143,7 @@ async def process_webhook_bothunter(payload: dict):
                                                                    chat_id=telegram_chat_id)
                         else:
                             chatgpt_manager.update_message_history("outgoing",
-                                                                   text='{"next_message": MESSAGE, "confirmed": ...}'.replace(
+                                                                   text='"{"next_message": MESSAGE, "confirmed": ...}"'.replace(
                                                                        "MESSAGE", message.get("message").get("text")),
                                                                    chat_id=telegram_chat_id)
                     messages_history_for_selection += "\nминималка"
