@@ -37,7 +37,7 @@ class TelegramManager:
         if nights_to is not None:
             nights_to = int(nights_to)
         adults = params.get("adults")
-        if adults is not None and adults != "+2":
+        if adults is not None and adults != "2+":
             adults = int(adults)
 
         necessary_params_dict = {
