@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request, BackgroundTasks
 from fastapi.responses import PlainTextResponse
 from api.services.whatcrm_webhook_service import process_webhook_whatcrm
 from api.services.bothunter_webhook_service import process_webhook_bothunter
+from api.services.amo_webhook_service import process_webhook_amo
 from api.core.dependencies import logger, config
 
 router = APIRouter()
@@ -52,7 +53,9 @@ async def bothunter_webhook(request: Request, background_tasks: BackgroundTasks)
     return response
 
 @router.post(f"/telegram_amo/{config.get("AMO_CHAT_SCOPE_ID")}")
-async def telegram_amo_webhook(request: Request):
+async def telegram_amo_webhook(request: Request, background_tasks: BackgroundTasks):
+    response = PlainTextResponse("ok", status_code=200)
+
     try:
         update = await request.json()
     except JSONDecodeError:
@@ -66,7 +69,10 @@ async def telegram_amo_webhook(request: Request):
         except Exception:
             update = {}
 
-    logger.info(f"Received update from AMO Telegram: {update}")
+    logger.info(f"Received update from AMO UI Telegram bot channel: {update}")
+
+    # Add the processing to background tasks
+    background_tasks.add_task(process_webhook_amo, update)
 
     # Always respond OK
-    return PlainTextResponse("ok", status_code=200)
+    return response
