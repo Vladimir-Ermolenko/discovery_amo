@@ -143,7 +143,7 @@ async def process_webhook_bothunter(payload: dict):
                                                                    chat_id=telegram_chat_id)
                         else:
                             chatgpt_manager.update_message_history("outgoing",
-                                                                   text='"{"next_message": "MESSAGE", "confirmed": ...}"'.replace(
+                                                                   text='{"next_message": "MESSAGE", "confirmed": ...}'.replace(
                                                                        "MESSAGE", message.get("message").get("text")),
                                                                    chat_id=telegram_chat_id)
                     messages_history_for_selection += "\nминималка"
@@ -164,18 +164,13 @@ async def process_webhook_bothunter(payload: dict):
                         logger.info(f"Imported outgoing error message: {import_message_response}")
                         return
                     except json.decoder.JSONDecodeError as e:
-                        try:
-                            cgpt_response = json.loads('"' + cgpt_response_processed + '"')
-                            answer = cgpt_response.get("next_message")
-                            confirmed = int(cgpt_response.get("confirmed"))
-                        except json.decoder.JSONDecodeError as e:
-                            logger.error(
-                                f"Got a Non-JSON response from OpenAI: {cgpt_response_data}. Error: {e}"
-                            )
-                            await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text="Почему-то не получила ваше сообщение. Можете, пожалуйста, продублировать?")
-                            logger.info(f"Imported outgoing error message: {import_message_response}")
-                            return
+                        logger.error(
+                            f"Got a Non-JSON response from OpenAI: {cgpt_response_data}. Error: {e}"
+                        )
+                        await telegram_manager.send_message(chat_id=telegram_chat_id,
+                                                            text="Почему-то не получила ваше сообщение. Можете, пожалуйста, продублировать?")
+                        logger.info(f"Imported outgoing error message: {import_message_response}")
+                        return
 
                     await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
                     import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
