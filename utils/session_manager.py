@@ -1,4 +1,5 @@
 import aiohttp
+from aiohttp.client_exceptions import ContentTypeError
 
 
 class SessionManager:
@@ -26,15 +27,11 @@ class SessionManager:
             # 1. Nothing to return
             if response.status == 204:
                 return None
-
-            # 2. Check JSON content type
-            content_type = response.headers.get("Content-Type", "")
-            if "application/json" not in content_type:
-                # Return text instead of crashing
-                return await response.text()
-
-            # 3. Normal JSON
-            return await response.json()
+            else:
+                try:
+                    return await response.json()
+                except ContentTypeError:
+                    return await response.text()
 
     async def post(self, url: str, **kwargs):
         async with self.session.post(url, **kwargs) as response:
@@ -42,15 +39,11 @@ class SessionManager:
             # 1. Nothing to return
             if response.status == 204:
                 return None
-
-            # 2. Check JSON content type
-            content_type = response.headers.get("Content-Type", "")
-            if "application/json" not in content_type:
-                # Return text instead of crashing
-                return await response.text()
-
-            # 3. Normal JSON
-            return await response.json()
+            else:
+                try:
+                    return await response.json()
+                except ContentTypeError:
+                    return await response.text()
 
     async def patch(self, url: str, **kwargs):
         async with self.session.patch(url, **kwargs) as response:
@@ -58,12 +51,8 @@ class SessionManager:
             # 1. Nothing to return
             if response.status == 204:
                 return None
-
-            # 2. Check JSON content type
-            content_type = response.headers.get("Content-Type", "")
-            if "application/json" not in content_type:
-                # Return text instead of crashing
-                return await response.text()
-
-            # 3. Normal JSON
-            return await response.json()
+            else:
+                try:
+                    return await response.json()
+                except ContentTypeError:
+                    return await response.text()
