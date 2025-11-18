@@ -23,7 +23,7 @@ async def process_webhook_bothunter(payload: dict):
     # get not_processed_ids
     try:
         amo_deal_ids_dict = {}
-        not_processed_ids_dict = await amo_manager.get_deals_by_status_safe("not_processed")
+        not_processed_ids_dict = await amo_manager.get_deals_by_status_safe("not processed")
         processed_by_bot_ids_dict = await amo_manager.get_deals_by_status_safe("processed by bot")
         for amo_id, contact_id in not_processed_ids_dict.items():
             amo_deal_ids_dict[amo_id] = contact_id
