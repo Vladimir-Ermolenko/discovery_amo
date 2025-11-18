@@ -62,39 +62,45 @@ class AmoManager:
 
         return response
 
-    async def get_not_processed_ids(self):
-        not_processed_leads = await self.get_leads("9280266", "74461334")
+    async def get_deals_by_status(self, status):
+        status_id= ""
+        if status == "not processed":
+            status_id = "74461334"
+        elif status == "processed by bot":
+            status_id = "74461338"
 
-        not_processed_lead_ids = [lead["id"] for lead in not_processed_leads["_embedded"]["leads"]]
-        links = await self.get_links(not_processed_lead_ids)
         contact_ids = {}
-        for link in links.get("_embedded").get("links"):
-            if link.get("to_entity_type") == "contacts":
-                amo_id = link.get("entity_id")
-                contact_id = link.get("to_entity_id")
-                contact_ids[amo_id] = {"contact_id": contact_id}
+        if status_id:
+            deals = await self.get_leads("9280266", status_id)
 
-                contact = await self.get_contacts([contact_id])
-                contact = contact.get("_embedded").get("contacts")[0]
-                if contact:
-                    if contact.get("custom_fields_values"):
-                        for custom_fields_value in contact.get("custom_fields_values"):
-                            if custom_fields_value.get("field_code") == "PHONE":
-                                contact_ids[amo_id]["phone"] = custom_fields_value.get("values")[0].get("value").replace("+", "").replace("@", '')
-                            if custom_fields_value.get("field_name") == "tg_id":
-                                contact_ids[amo_id]["telegram_user_id"] = custom_fields_value.get("values")[0].get(
-                                    "value").replace("+", "").replace("@", '')
+            deal_ids = [deal["id"] for deal in deals["_embedded"]["leads"]]
+            links = await self.get_links(deal_ids)
+            for link in links.get("_embedded").get("links"):
+                if link.get("to_entity_type") == "contacts":
+                    amo_id = link.get("entity_id")
+                    contact_id = link.get("to_entity_id")
+                    contact_ids[amo_id] = {"contact_id": contact_id}
+
+                    contact = await self.get_contacts([contact_id])
+                    contact = contact.get("_embedded").get("contacts")[0]
+                    if contact:
+                        if contact.get("custom_fields_values"):
+                            for custom_fields_value in contact.get("custom_fields_values"):
+                                if custom_fields_value.get("field_code") == "PHONE":
+                                    contact_ids[amo_id]["phone"] = custom_fields_value.get("values")[0].get("value").replace("+", "").replace("@", '')
+                                if custom_fields_value.get("field_name") == "tg_id":
+                                    contact_ids[amo_id]["telegram_user_id"] = custom_fields_value.get("values")[0].get(
+                                        "value").replace("+", "").replace("@", '')
 
         return contact_ids
 
-    async def get_not_processed_ids_safe(self):
+    async def get_deals_by_status_safe(self, status):
         max_retries = 3
         retry_delay = 1
         for attempt in range(1, max_retries + 1):
             try:
-                not_processed_ids_dict = await self.get_not_processed_ids()
-                # not_processed_ids = [user_id["phone"] for user_id in not_processed_ids_dict.values()]
-                return not_processed_ids_dict
+                deal_ids_dict = await self.get_deals_by_status(status)
+                return deal_ids_dict
 
             except ClientResponseError as e:
                 if e.status == 429:

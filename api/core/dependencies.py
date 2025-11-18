@@ -1,3 +1,7 @@
+import asyncio
+from sqlalchemy import select, insert
+from pg.models import bothunter_leads_table
+
 from utils.config_reader import ConfigReader
 from utils.logging_configurator import LoggingConfigurator
 from utils.session_manager import SessionManager
@@ -51,3 +55,30 @@ engine = create_async_engine(
 async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 TEST_USERS = [328571405, 201166622, "79231558945@c.us", "79607847744@c.us"]
+
+async def test():
+    await whatcrm_manager.session_manager.init_session()
+    # chat_hist = await amo_manager.get_chat_history(chat_id="408979dd-7f6a-40f7-806f-1c4385a278b3")
+    # not_processed_ids_dict = await amo_manager.get_not_processed_ids_safe()
+    # not_processed_ids = [amo_id_fields.get("phone") for amo_id_fields in not_processed_ids_dict.values() if amo_id_fields.get("phone")]
+    # not_processed_leads = await amo_manager.get_leads("9280266", "74461334")
+    # not_processed_lead_ids = [lead["id"] for lead in not_processed_leads["_embedded"]["leads"]]
+    # links = await amo_manager.get_links(not_processed_lead_ids)
+    # contact_ids = {}
+    #
+    # async with async_session() as session:
+    #     async with session.begin():
+    #         result = await session.execute(
+    #             select(bothunter_leads_table.c).where(
+    #                 bothunter_leads_table.c.telegram_chat_id == int("201166622")).limit(1)
+    #         )
+    #         lead = result.mappings().first()
+    #
+    # return lead
+
+    move_deal = await amo_manager.move_deal(lead_id=37567333, status_id_to_move=74461334)
+    return move_deal
+
+if __name__ == "__main__":
+    result = asyncio.run(test())
+    print(result)
