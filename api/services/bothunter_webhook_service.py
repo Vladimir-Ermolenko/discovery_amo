@@ -185,8 +185,12 @@ async def process_webhook_bothunter(payload: dict):
                             logger.error(
                                 f"Got a Non-JSON response from OpenAI: {cgpt_response_data}. Error: {e}"
                             )
+                            error_message = "Почему-то не получила ваше сообщение. Можете, пожалуйста, продублировать?"
                             await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text="Почему-то не получила ваше сообщение. Можете, пожалуйста, продублировать?")
+                                                                text=error_message)
+                            import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                       chat_id=chat_id,
+                                                                                       text=error_message)
                             logger.info(f"Imported outgoing error message: {import_message_response}")
                             return
 

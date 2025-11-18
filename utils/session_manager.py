@@ -23,14 +23,47 @@ class SessionManager:
     async def get(self, url: str, **kwargs):
         async with self.session.get(url, **kwargs) as response:
             response.raise_for_status()
+            # 1. Nothing to return
+            if response.status == 204:
+                return None
+
+            # 2. Check JSON content type
+            content_type = response.headers.get("Content-Type", "")
+            if "application/json" not in content_type:
+                # Return text instead of crashing
+                return await response.text()
+
+            # 3. Normal JSON
             return await response.json()
 
     async def post(self, url: str, **kwargs):
         async with self.session.post(url, **kwargs) as response:
             response.raise_for_status()
+            # 1. Nothing to return
+            if response.status == 204:
+                return None
+
+            # 2. Check JSON content type
+            content_type = response.headers.get("Content-Type", "")
+            if "application/json" not in content_type:
+                # Return text instead of crashing
+                return await response.text()
+
+            # 3. Normal JSON
             return await response.json()
 
     async def patch(self, url: str, **kwargs):
         async with self.session.patch(url, **kwargs) as response:
             response.raise_for_status()
+            # 1. Nothing to return
+            if response.status == 204:
+                return None
+
+            # 2. Check JSON content type
+            content_type = response.headers.get("Content-Type", "")
+            if "application/json" not in content_type:
+                # Return text instead of crashing
+                return await response.text()
+
+            # 3. Normal JSON
             return await response.json()

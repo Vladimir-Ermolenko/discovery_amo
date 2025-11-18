@@ -73,24 +73,25 @@ class AmoManager:
         if status_id:
             deals = await self.get_leads("9280266", status_id)
 
-            deal_ids = [deal["id"] for deal in deals["_embedded"]["leads"]]
-            links = await self.get_links(deal_ids)
-            for link in links.get("_embedded").get("links"):
-                if link.get("to_entity_type") == "contacts":
-                    amo_id = link.get("entity_id")
-                    contact_id = link.get("to_entity_id")
-                    contact_ids[amo_id] = {"contact_id": contact_id}
+            if deals:
+                deal_ids = [deal["id"] for deal in deals["_embedded"]["leads"]]
+                links = await self.get_links(deal_ids)
+                for link in links.get("_embedded").get("links"):
+                    if link.get("to_entity_type") == "contacts":
+                        amo_id = link.get("entity_id")
+                        contact_id = link.get("to_entity_id")
+                        contact_ids[amo_id] = {"contact_id": contact_id}
 
-                    contact = await self.get_contacts([contact_id])
-                    contact = contact.get("_embedded").get("contacts")[0]
-                    if contact:
-                        if contact.get("custom_fields_values"):
-                            for custom_fields_value in contact.get("custom_fields_values"):
-                                if custom_fields_value.get("field_code") == "PHONE":
-                                    contact_ids[amo_id]["phone"] = custom_fields_value.get("values")[0].get("value").replace("+", "").replace("@", '')
-                                if custom_fields_value.get("field_name") == "tg_id":
-                                    contact_ids[amo_id]["telegram_user_id"] = custom_fields_value.get("values")[0].get(
-                                        "value").replace("+", "").replace("@", '')
+                        contact = await self.get_contacts([contact_id])
+                        contact = contact.get("_embedded").get("contacts")[0]
+                        if contact:
+                            if contact.get("custom_fields_values"):
+                                for custom_fields_value in contact.get("custom_fields_values"):
+                                    if custom_fields_value.get("field_code") == "PHONE":
+                                        contact_ids[amo_id]["phone"] = custom_fields_value.get("values")[0].get("value").replace("+", "").replace("@", '')
+                                    if custom_fields_value.get("field_name") == "tg_id":
+                                        contact_ids[amo_id]["telegram_user_id"] = custom_fields_value.get("values")[0].get(
+                                            "value").replace("+", "").replace("@", '')
 
         return contact_ids
 
