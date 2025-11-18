@@ -22,19 +22,27 @@ async def process_webhook_bothunter(payload: dict):
 
     # get not_processed_ids
     try:
-        not_processed_ids_dict = await amo_manager.get_not_processed_ids_safe()
-        not_processed_ids = []
-        for amo_id_fields in not_processed_ids_dict.values():
+        amo_deal_ids_dict = {}
+        not_processed_ids_dict = await amo_manager.get_deals_by_status_safe("not_processed")
+        processed_by_bot_ids_dict = await amo_manager.get_deals_by_status_safe("processed by bot")
+        for amo_id, contact_id in not_processed_ids_dict.items():
+            amo_deal_ids_dict[amo_id] = contact_id
+        for amo_id, contact_id in processed_by_bot_ids_dict.items():
+            amo_deal_ids_dict[amo_id] = contact_id
+
+        amo_deal_ids = []
+        for amo_id_fields in amo_deal_ids_dict.values():
             if amo_id_fields.get("phone"):
-                not_processed_ids.append(amo_id_fields.get("phone"))
+                amo_deal_ids.append(amo_id_fields.get("phone"))
             if amo_id_fields.get("telegram_user_id"):
-                not_processed_ids.append(amo_id_fields.get("telegram_user_id"))
-        logger.info(f"Not processed ids: {" ".join(not_processed_ids)}")
+                amo_deal_ids.append(amo_id_fields.get("telegram_user_id"))
+
+        logger.info(f"AMO ids search result: {" ".join(amo_deal_ids)}")
     except ClientResponseError as e:
         logger.error(f"API error {e.status}: {e.message}")
         return
     except RuntimeError as e:
-        logger.error(f"Failed to fetch not_processed_ids after maximum retries: {e}")
+        logger.error(f"Failed to fetch ids by status after maximum retries: {e}")
         return
     except Exception as e:
         logger.exception(f"Unexpected error: {e}")
@@ -42,9 +50,9 @@ async def process_webhook_bothunter(payload: dict):
 
     # check whether we got quiz info from bothunter or a message after that
     if update.get("event_type") == "quiz_submitted":
-        if telegram_user_name in not_processed_ids or phone_number in not_processed_ids or telegram_user_id in not_processed_ids:
+        if telegram_user_name in amo_deal_ids or phone_number in amo_deal_ids or telegram_user_id in amo_deal_ids:
             amo_id = ""
-            for key, value in not_processed_ids_dict.items():
+            for key, value in amo_deal_ids_dict.items():
                 if value.get("phone") == telegram_user_name or value.get("phone") == phone_number or value.get("telegram_user_id") == telegram_user_id:
                     amo_id = key
 
@@ -67,7 +75,7 @@ async def process_webhook_bothunter(payload: dict):
                         logger.info(f"Created chat for {telegram_chat_id}: {create_chat_response}")
 
                         chat_id = create_chat_response.get("id")
-                        contact_id = not_processed_ids_dict.get(amo_id).get("contact_id")
+                        contact_id = amo_deal_ids_dict.get(amo_id).get("contact_id")
                         # add lead to db
                         async with async_session() as session:
                             async with session.begin():
@@ -136,9 +144,9 @@ async def process_webhook_bothunter(payload: dict):
                 import_message_response = await amo_manager.import_message(message_type="incoming", chat_id=chat_id, text=message_content)
                 logger.info(f"Imported incoming message: {import_message_response}")
 
-                if telegram_user_name in not_processed_ids or phone_number in not_processed_ids or telegram_user_id in not_processed_ids:
+                if telegram_user_name in amo_deal_ids or phone_number in amo_deal_ids or telegram_user_id in amo_deal_ids:
                     amo_id = ""
-                    for key, value in not_processed_ids_dict.items():
+                    for key, value in amo_deal_ids_dict.items():
                         if value.get("phone") == telegram_user_name or value.get("phone") == phone_number or value.get(
                                 "telegram_user_id") == telegram_user_id:
                             amo_id = key
