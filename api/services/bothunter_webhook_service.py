@@ -8,7 +8,7 @@ from aiohttp.client_exceptions import ClientResponseError
 from pg.models import bothunter_leads_table
 from sqlalchemy import select, insert
 
-from api.core.dependencies import amo_manager, logger, whatcrm_manager, async_session, chatgpt_manager, telegram_manager
+from api.core.dependencies import amo_manager, logger, whatcrm_manager, async_session, chatgpt_manager, telegram_manager, TELEGRAM_ERROR_MESSAGE
 
 async def process_webhook_bothunter(payload: dict):
     # moved to start so that it is always clear upon receiving a new message
@@ -157,16 +157,20 @@ async def process_webhook_bothunter(payload: dict):
                         chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
                         chat_history_sorted = sorted(chat_history_response["messages"], key=lambda x: x["timestamp"])
                         messages_history_for_selection = ""
+                        confirmed = 0
                         for message in chat_history_sorted:
-                            messages_history_for_selection += message.get("message").get("text") + "\n"
-                            if message.get("sender").get("id") != amo_manager.bot_id:
-                                chatgpt_manager.update_message_history("incoming", text=message.get("message").get("text"),
-                                                                       chat_id=telegram_chat_id)
-                            else:
-                                chatgpt_manager.update_message_history("outgoing",
-                                                                       text='{"next_message": "MESSAGE", "confirmed": ...}'.replace(
-                                                                           "MESSAGE", message.get("message").get("text")),
-                                                                       chat_id=telegram_chat_id)
+                            message_text = message.get("message").get("text")
+                            if message_text.find("подборк") != -1:
+                                confirmed = 1
+                            messages_history_for_selection += message_text + "\n"
+                            if message_text != TELEGRAM_ERROR_MESSAGE:
+                                if message.get("sender").get("id") != amo_manager.bot_id:
+                                    chatgpt_manager.update_message_history("incoming", text=message_text,
+                                                                           chat_id=telegram_chat_id)
+                                else:
+                                    chatgpt_manager.update_message_history("outgoing",
+                                                                           text=f'{"next_message": {message_text}, "confirmed": {confirmed}}',
+                                                                           chat_id=telegram_chat_id)
                         messages_history_for_selection += "\nминималка"
                         cgpt_response_data = await chatgpt_manager.send_request(chat_id=telegram_chat_id,
                                                                                 session=whatcrm_manager.session_manager.session)
@@ -181,19 +185,18 @@ async def process_webhook_bothunter(payload: dict):
                                 f"Got an unexpected response from OpenAI: {cgpt_response_data}. Error: {e}"
                             )
                             await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text="Почему-то не получила ваше сообщение. Можете, пожалуйста, продублировать?")
+                                                                text=TELEGRAM_ERROR_MESSAGE)
                             logger.info(f"Imported outgoing error message: {import_message_response}")
                             return
                         except json.decoder.JSONDecodeError as e:
                             logger.error(
                                 f"Got a Non-JSON response from OpenAI: {cgpt_response_data}. Error: {e}"
                             )
-                            error_message = "Почему-то не получила ваше сообщение. Можете, пожалуйста, продублировать?"
                             await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text=error_message)
+                                                                text=TELEGRAM_ERROR_MESSAGE)
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
-                                                                                       text=error_message)
+                                                                                       text=TELEGRAM_ERROR_MESSAGE)
                             logger.info(f"Imported outgoing error message: {import_message_response}")
                             return
 
