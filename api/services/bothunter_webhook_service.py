@@ -160,14 +160,18 @@ async def process_webhook_bothunter(payload: dict):
                         confirmed = 0
                         for message in chat_history_sorted:
                             message_text = message.get("message").get("text")
-                            if message_text.find("подборк") != -1:
-                                confirmed = 1
                             messages_history_for_selection += message_text + "\n"
                             if message_text != TELEGRAM_ERROR_MESSAGE:
                                 if message.get("sender").get("id") != amo_manager.bot_id:
                                     chatgpt_manager.update_message_history("incoming", text=message_text,
                                                                            chat_id=telegram_chat_id)
                                 else:
+                                    # rebuild previous selection messages to not include all data
+                                    if message_text.lower().find("вот подборка туров по вашему запросу") != -1:
+                                        message_text = "Вот подборка туров по вашему запросу..."
+                                        confirmed = 1
+                                    elif message_text.lower().find("подборк") != -1:
+                                        confirmed = 1
                                     chatgpt_manager.update_message_history("outgoing",
                                                                            text=json.dumps({"next_message": message_text, "confirmed": int(confirmed)}, ensure_ascii=False),
                                                                            chat_id=telegram_chat_id)
