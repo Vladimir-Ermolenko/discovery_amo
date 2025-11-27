@@ -160,7 +160,6 @@ async def process_webhook_bothunter(payload: dict):
                         confirmed = 0
                         for message in chat_history_sorted:
                             message_text = message.get("message").get("text")
-                            messages_history_for_selection += message_text + "\n"
                             if message_text != TELEGRAM_ERROR_MESSAGE:
                                 if message.get("sender").get("id") != amo_manager.bot_id:
                                     chatgpt_manager.update_message_history("incoming", text=message_text,
@@ -175,6 +174,9 @@ async def process_webhook_bothunter(payload: dict):
                                     chatgpt_manager.update_message_history("outgoing",
                                                                            text=json.dumps({"next_message": message_text, "confirmed": int(confirmed)}, ensure_ascii=False),
                                                                            chat_id=telegram_chat_id)
+
+                                messages_history_for_selection += message_text + "\n"
+
                         messages_history_for_selection += "\nминималка"
                         cgpt_response_data = await chatgpt_manager.send_request(chat_id=telegram_chat_id,
                                                                                 session=whatcrm_manager.session_manager.session)
