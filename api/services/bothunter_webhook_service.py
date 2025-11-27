@@ -208,7 +208,7 @@ async def process_webhook_bothunter(payload: dict):
 
                         if confirmed:
                             logger.info(
-                                f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2)}"
+                                f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
                             )
                             selection_dict = await whatcrm_manager.session_manager.post(
                                 "https://discovery-amo.ru/build_selection",
