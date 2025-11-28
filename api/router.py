@@ -47,7 +47,7 @@ async def bothunter_webhook(request: Request, background_tasks: BackgroundTasks)
 
     if update.get("event_type") == "quiz_submitted":
         # add processing to background tasks if new lead
-        background_tasks.add_task(process_webhook_bothunter, update)
+        background_tasks.add_task(process_webhook_bothunter, [update])
     elif update.get("event_type") == "new_message":
         # enque update to background tasks if new message
         background_tasks.add_task(enqueue_payload, update)

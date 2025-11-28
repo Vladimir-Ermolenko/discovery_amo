@@ -12,6 +12,9 @@ last_activity: Dict[str, float] = {}
 QUEUE_IDLE_TTL = 300  # seconds until cleanup (5 minutes)
 QUEUE_MAXSIZE = 100  # safety limit per user
 
+BATCH_TIMEFRAME = 60.0   # seconds to wait for more messages
+MAX_BATCH_SIZE = 20     # safety limit
+
 
 def get_user_id(payload: dict) -> str:
     return str(payload.get("user_id"))
@@ -42,25 +45,56 @@ async def _user_worker(user_id: str):
 
     try:
         while True:
-            payload = await queue.get()
+            # always wait for at least ONE message
+            first_payload = await queue.get()
+            batch = [first_payload]
+            queue.task_done()
+
+            batch_start = monotonic()
+
+            # collect everything that arrives within the timeframe
+            while True:
+                elapsed = monotonic() - batch_start
+                remaining = BATCH_TIMEFRAME - elapsed
+
+                if remaining <= 0:
+                    break
+
+                if len(batch) >= MAX_BATCH_SIZE:
+                    break
+
+                try:
+                    payload = await asyncio.wait_for(queue.get(), timeout=remaining)
+                    batch.append(payload)
+                    queue.task_done()
+                except asyncio.TimeoutError:
+                    break
+
+            # process the FULL BATCH at once
             try:
-                await process_webhook_bothunter(payload)
+                await process_webhook_bothunter(batch)
             except Exception as e:
-                # NEVER let worker die silently
-                logger.error(f"Processing error for user {user_id}: {e}")
-            finally:
-                queue.task_done()
-                last_activity[user_id] = monotonic()
+                # don't let worker die silently
+                logger.error(f"Batch processing error for user {user_id}: {e}")
+
+            # mark activity after successful/failed batch
+            last_activity[user_id] = monotonic()
 
             # cleanup when idle
             await _cleanup_if_idle(user_id)
 
     except asyncio.CancelledError:
         pass
+
     finally:
         user_queues.pop(user_id, None)
-        await user_workers.pop(user_id, None)
+
+        worker = user_workers.pop(user_id, None)
+        if worker:
+            worker.cancel()
+
         last_activity.pop(user_id, None)
+
         logger.info(f"Worker stopped for user {user_id}")
 
 
