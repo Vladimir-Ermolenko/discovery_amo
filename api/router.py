@@ -1,5 +1,3 @@
-# better remove it and move the logic into router
-
 from json import JSONDecodeError
 
 from fastapi import APIRouter, Request, BackgroundTasks
@@ -7,6 +5,7 @@ from fastapi.responses import PlainTextResponse
 from api.services.whatcrm_webhook_service import process_webhook_whatcrm
 from api.services.bothunter_webhook_service import process_webhook_bothunter
 from api.services.amo_webhook_service import process_webhook_amo
+from api.services.user_queues import enqueue_payload
 from api.core.dependencies import logger, config
 
 router = APIRouter()
@@ -46,8 +45,14 @@ async def bothunter_webhook(request: Request, background_tasks: BackgroundTasks)
 
     logger.info(f"Received update from BotHunter: {update}")
 
-    # Add the processing to background tasks
-    background_tasks.add_task(process_webhook_bothunter, update)
+    if update.get("event_type") == "quiz_submitted":
+        # add processing to background tasks if new lead
+        background_tasks.add_task(process_webhook_bothunter, update)
+    elif update.get("event_type") == "new_message":
+        # enque update to background tasks if new message
+        background_tasks.add_task(enqueue_payload, update)
+    else:
+        logger.error(f"Unknown event type for update: {update}")
 
     # Always respond OK
     return response

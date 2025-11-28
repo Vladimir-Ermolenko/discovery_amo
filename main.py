@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from api.router import router as api_router
 
 from api.core.dependencies import whatcrm_manager, logger
+from api.services.user_queues import user_workers
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
@@ -23,6 +24,10 @@ async def lifespan(application: FastAPI):
         logger.info(f"WhatsApp whatcrm webhook set to {whatcrm_manager.webhook_url}")
 
     yield
+
+    # shutdown: stop all workers
+    for task in user_workers.values():
+        task.cancel()
 
     await whatcrm_manager.session_manager.close_session()
     logger.info("Bot is shutting down...")
