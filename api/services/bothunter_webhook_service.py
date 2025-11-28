@@ -125,7 +125,6 @@ async def process_webhook_bothunter(payloads: list[dict]):
 
                     logger.info(f"Message to send: {message}")
 
-                    await asyncio.sleep(random.uniform(20, 40))
                     await telegram_manager.send_message(chat_id=telegram_chat_id, text=message)
                     import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
                                                                                text=message)
@@ -170,6 +169,8 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                     if message_text.lower().find("вот подборка туров по вашему запросу") != -1:
                                         message_text = "Вот подборка туров по вашему запросу..."
                                         confirmed = 1
+                                    elif message_text.lower().find("следующим сообщением отправлю вам") != -1:
+                                        message_text = "Следующим сообщением отправлю вам предварительную подборку..."
                                     elif message_text.lower().find("подборк") != -1:
                                         confirmed = 1
                                     chatgpt_manager.update_message_history("outgoing",
@@ -207,7 +208,6 @@ async def process_webhook_bothunter(payloads: list[dict]):
                             logger.info(f"Imported outgoing error message: {import_message_response}")
                             return
 
-                        await asyncio.sleep(random.uniform(7, 20))
                         await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
                         import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
                                                                                    text=answer)
@@ -231,7 +231,7 @@ async def process_webhook_bothunter(payloads: list[dict]):
                             await amo_manager.move_deal(lead_id=amo_id, status_id_to_move=74461338)
                             logger.info(f"Moved lead: {import_message_response} to processed by bot")
 
-                            await asyncio.sleep(random.uniform(50, 70))
+                            await asyncio.sleep(random.uniform(100, 120))
                             reminder = "Буду ждать от Вас обратной связи, если необходимо что-то доработать в существующей подборке или сделать новую😊\n\nПонимаю, что нужно какое-то время, чтобы ее изучить.\nПодскажите, если от Вас не будет ответа в течение нескольких часов, будет удобно если свяжемся с Вами завтра для более подробной консультации по какому-то из отелей? Ну или вообще все переиграем на другое направление, мы для этого и делаем свою работу🙌"
                             await telegram_manager.send_message(chat_id=telegram_chat_id, text=reminder)
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
