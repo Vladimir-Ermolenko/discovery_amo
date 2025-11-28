@@ -2,7 +2,7 @@ import asyncio
 from typing import Dict
 from time import monotonic
 
-from bothunter_webhook_service import process_webhook_bothunter
+from api.services.bothunter_webhook_service import process_webhook_bothunter
 from api.core.dependencies import logger
 
 user_queues: Dict[str, asyncio.Queue] = {}
