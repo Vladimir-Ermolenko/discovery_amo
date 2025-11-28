@@ -88,11 +88,7 @@ async def _user_worker(user_id: str):
 
     finally:
         user_queues.pop(user_id, None)
-
-        worker = user_workers.pop(user_id, None)
-        if worker:
-            worker.cancel()
-
+        user_workers.pop(user_id, None)
         last_activity.pop(user_id, None)
 
         logger.info(f"Worker stopped for user {user_id}")
@@ -106,5 +102,5 @@ async def _cleanup_if_idle(user_id: str):
 
     if idle_time > QUEUE_IDLE_TTL:
         worker = user_workers.get(user_id)
-        if worker:
+        if worker and not worker.cancelled():
             worker.cancel()
