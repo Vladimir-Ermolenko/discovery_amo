@@ -230,35 +230,33 @@ async def process_webhook_bothunter(payloads: list[dict]):
                             )
 
                             try:
-                                async with whatcrm_manager.session_manager.post(
-                                        "https://discovery-amo.ru/build_selection",
-                                        json={"chat_id": chat_id, "text": messages_history_for_selection},
-                                        timeout=ClientTimeout(total=180),
-                                ) as response:
+                                selection_dict = await whatcrm_manager.session_manager.post(
+                                    "https://discovery-amo.ru/build_selection",
+                                    json={"chat_id": chat_id, "text": messages_history_for_selection},
+                                    timeout=ClientTimeout(total=180)
+                                )
 
-                                    if response.status == 500:
-                                        text = await response.text()
-                                        logger.error(f"Discovery returned 500: {text}")
-                                        raise RuntimeError("Tourvisor internal error")
+                                if selection_dict.status == 500:
+                                    text = await selection_dict.text()
+                                    logger.error(f"Discovery returned 500: {text}")
+                                    raise RuntimeError("Tourvisor internal error")
 
-                                    selection_dict = await response.json()
+                                selection_text = selection_dict.get("selection")
+                                await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection_text)
+                                import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                           chat_id=chat_id,
+                                                                                           text=selection_text)
+                                logger.info(f"Imported outgoing message with selection: {import_message_response}")
+                                await amo_manager.move_deal(lead_id=amo_id, status_id_to_move=74461338)
+                                logger.info(f"Moved lead: {import_message_response} to processed by bot")
 
-                                    selection_text = selection_dict.get("selection")
-                                    await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection_text)
-                                    import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                               chat_id=chat_id,
-                                                                                               text=selection_text)
-                                    logger.info(f"Imported outgoing message with selection: {import_message_response}")
-                                    await amo_manager.move_deal(lead_id=amo_id, status_id_to_move=74461338)
-                                    logger.info(f"Moved lead: {import_message_response} to processed by bot")
-
-                                    await asyncio.sleep(10)
-                                    reminder = "Буду ждать от Вас обратной связи, если необходимо что-то доработать в существующей подборке или сделать новую😊\n\nПонимаю, что нужно какое-то время, чтобы ее изучить.\nПодскажите, если от Вас не будет ответа в течение нескольких часов, будет удобно если свяжемся с Вами завтра для более подробной консультации по какому-то из отелей? Ну или вообще все переиграем на другое направление, мы для этого и делаем свою работу🙌"
-                                    await telegram_manager.send_message(chat_id=telegram_chat_id, text=reminder)
-                                    import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                               chat_id=chat_id,
-                                                                                               text=reminder)
-                                    logger.info(f"Imported outgoing message with reminder: {import_message_response}")
+                                await asyncio.sleep(10)
+                                reminder = "Буду ждать от Вас обратной связи, если необходимо что-то доработать в существующей подборке или сделать новую😊\n\nПонимаю, что нужно какое-то время, чтобы ее изучить.\nПодскажите, если от Вас не будет ответа в течение нескольких часов, будет удобно если свяжемся с Вами завтра для более подробной консультации по какому-то из отелей? Ну или вообще все переиграем на другое направление, мы для этого и делаем свою работу🙌"
+                                await telegram_manager.send_message(chat_id=telegram_chat_id, text=reminder)
+                                import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                           chat_id=chat_id,
+                                                                                           text=reminder)
+                                logger.info(f"Imported outgoing message with reminder: {import_message_response}")
 
                             except ClientResponseError:
                                 logger.error("HTTP error while calling discovery", exc_info=True)
