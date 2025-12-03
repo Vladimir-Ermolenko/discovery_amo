@@ -25,7 +25,7 @@ class SessionManager:
         async with self.session.get(url, **kwargs) as response:
             response.raise_for_status()
             # 1. Nothing to return
-            if response.status == 204:
+            if response.status in (204, 500):
                 return None
             else:
                 try:
@@ -37,7 +37,7 @@ class SessionManager:
         async with self.session.post(url, **kwargs) as response:
             response.raise_for_status()
             # 1. Nothing to return
-            if response.status == 204:
+            if response.status in (204, 500):
                 return None
             else:
                 try:
@@ -49,7 +49,7 @@ class SessionManager:
         async with self.session.patch(url, **kwargs) as response:
             response.raise_for_status()
             # 1. Nothing to return
-            if response.status == 204:
+            if response.status in (204, 500):
                 return None
             else:
                 try:

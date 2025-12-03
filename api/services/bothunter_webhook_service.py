@@ -236,9 +236,7 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                     timeout=ClientTimeout(total=180)
                                 )
 
-                                if selection_dict.status == 500:
-                                    text = await selection_dict.text()
-                                    logger.error(f"Discovery returned 500: {text}")
+                                if not selection_dict:
                                     raise RuntimeError("Tourvisor internal error")
 
                                 selection_text = selection_dict.get("selection")
