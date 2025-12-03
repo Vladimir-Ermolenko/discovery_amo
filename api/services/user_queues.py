@@ -12,7 +12,7 @@ last_activity: Dict[str, float] = {}
 QUEUE_IDLE_TTL = 300  # seconds until cleanup (5 minutes)
 QUEUE_MAXSIZE = 100  # safety limit per user
 
-BATCH_TIMEFRAME = 60.0   # seconds to wait for more messages
+BATCH_TIMEFRAME = 40.0   # seconds to wait for more messages
 MAX_BATCH_SIZE = 20     # safety limit
 
 
