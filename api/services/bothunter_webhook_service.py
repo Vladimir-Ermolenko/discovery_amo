@@ -193,7 +193,7 @@ async def process_webhook_bothunter(payloads: list[dict]):
                             logger.info(f"Preprocessed ChatGPT response: {cgpt_response_processed}")
                             cgpt_response = json.loads(cgpt_response_processed)
                             answer = cgpt_response.get("next_message")
-                            if answer.lower.find("следующим сообщением отправлю вам") != -1:
+                            if answer.lower().find("следующим сообщением отправлю вам") != -1:
                                 answer = "Следующим сообщением отправлю вам предварительную подборку с минимальными ценами. Чтобы было понимание от какого бюджета отталкиваться.\n\nЕсли ничего не понравилось, то дальше просто доработаем под нужные параметры🙌"
                             confirmed = int(cgpt_response.get("confirmed"))
                         except KeyError as e:
