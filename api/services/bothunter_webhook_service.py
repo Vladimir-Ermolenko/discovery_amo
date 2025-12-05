@@ -245,6 +245,7 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                                                                            chat_id=chat_id,
                                                                                            text=empty_selection_response)
                                 logger.info(f"Imported outgoing empty selection message: {import_message_response}")
+                                return
 
                             selection_text = selection_dict.get("selection")
                             await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection_text)
