@@ -237,7 +237,14 @@ async def process_webhook_bothunter(payloads: list[dict]):
                             )
 
                             if not selection_dict:
-                                raise RuntimeError("Tourvisor internal error")
+                                logger.error("Got empty selection response")
+                                empty_selection_response = "К сожалению, не удалось подобрать туры на выбранные вами даты. Если хотите, могу подключить расширенный поиск с более опытным персональным менеджером Discovery. Это бесплатно и входит в наш премиум-сервис\n\nЯ просто менеджер первой линии и не всегда могу ответить на все интересующие вопросы, т.к. моя основная задача - скорость, чтобы вы долго не ждали ответа😊"
+                                await telegram_manager.send_message(chat_id=telegram_chat_id,
+                                                                    text=empty_selection_response)
+                                import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                           chat_id=chat_id,
+                                                                                           text=empty_selection_response)
+                                logger.info(f"Imported outgoing empty selection message: {import_message_response}")
 
                             selection_text = selection_dict.get("selection")
                             await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection_text)
