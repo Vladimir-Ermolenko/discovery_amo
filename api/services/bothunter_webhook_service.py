@@ -283,28 +283,6 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                     empty_selection_response = "К сожалению, не удалось подобрать туры на выбранные вами даты.\n\nЕсли хотите, могу подключить расширенный поиск с более опытным персональным менеджером Discovery. Это бесплатно и входит в наш премиум-сервис\n\nЯ просто менеджер первой линии и не всегда могу ответить на все интересующие вопросы, т.к. моя основная задача - скорость, чтобы вы долго не ждали ответа😊"
                                     await telegram_manager.send_message(chat_id=telegram_chat_id,
                                                                         text=empty_selection_response)
-                                    async with async_session() as session:
-                                        async with session.begin():
-                                            stmt = (
-                                                update(bothunter_leads_table)
-                                                .where(
-                                                    bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)
-                                                )
-                                                .values(
-                                                    selections_num=bothunter_leads_table.c.selections_num + 1,
-                                                    selection_last_timestamp=func.now()
-                                                )
-                                                .returning(
-                                                    bothunter_leads_table.c.selections_num,
-                                                    bothunter_leads_table.c.selection_last_timestamp
-                                                )
-                                            )
-
-                                            result = await session.execute(stmt)
-                                            selections_num, last_ts = result.one()
-                                            logger.info(f"Inserted selections num: {selections_num}, last timestamp: {last_ts} for user with telegram chat_id: {telegram_chat_id}")
-
-
                                     import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                                chat_id=chat_id,
                                                                                                text=empty_selection_response)
@@ -313,6 +291,27 @@ async def process_webhook_bothunter(payloads: list[dict]):
 
                                 selection_text = selection_dict.get("selection")
                                 await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection_text)
+                                async with async_session() as session:
+                                    async with session.begin():
+                                        stmt = (
+                                            update(bothunter_leads_table)
+                                            .where(
+                                                bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)
+                                            )
+                                            .values(
+                                                selections_num=bothunter_leads_table.c.selections_num + 1,
+                                                selection_last_timestamp=func.now()
+                                            )
+                                            .returning(
+                                                bothunter_leads_table.c.selections_num,
+                                                bothunter_leads_table.c.selection_last_timestamp
+                                            )
+                                        )
+
+                                        result = await session.execute(stmt)
+                                        selections_num, last_ts = result.one()
+                                        logger.info(
+                                            f"Inserted selections num: {selections_num}, last timestamp: {last_ts} for user with telegram chat_id: {telegram_chat_id}")
                                 import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                            chat_id=chat_id,
                                                                                            text=selection_text)
