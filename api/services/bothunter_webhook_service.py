@@ -233,8 +233,7 @@ async def process_webhook_bothunter(payloads: list[dict]):
                         if confirmed:
                             if selections_num >= 3:
                                 now = datetime.now(timezone.utc)
-
-                                if selection_last_timestamp is not None and selection_last_timestamp > now - timedelta(hours=24):
+                                if selection_last_timestamp is not None and selection_last_timestamp - timedelta(hours=24) > now:
                                     logger.info(
                                         f"Third selection for user with telegram_chat_id {telegram_chat_id} was sent more than 24 hours ago")
                                     async with async_session() as session:
