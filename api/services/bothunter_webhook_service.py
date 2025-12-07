@@ -8,7 +8,10 @@ from aiohttp.client_exceptions import ClientResponseError
 from pg.models import bothunter_leads_table
 from sqlalchemy import select, insert, update, func
 
-from api.core.dependencies import amo_manager, logger, whatcrm_manager, async_session, chatgpt_manager, telegram_manager, TELEGRAM_ERROR_MESSAGE
+from api.core.dependencies import (amo_manager, logger, whatcrm_manager, async_session, chatgpt_manager, telegram_manager,
+                                   TELEGRAM_ERROR_MESSAGE, TELEGRAM_PRESELECTION_MESSAGE_1, TELEGRAM_PRESELECTION_MESSAGE_2,
+                                   TELEGRAM_POSTSELECTION_MESSAGE_1, TELEGRAM_POSTSELECTION_MESSAGE_2,
+                                   TELEGRAM_LIMIT_EXCEEDED_MESSAGE, TELEGRAM_EMPTY_SELECTION_MESSAGE)
 
 async def process_webhook_bothunter(payloads: list[dict]):
     # moved to start so that it is always clear upon receiving a new message
@@ -177,7 +180,7 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                     elif message_text.lower().find("к сожалению, не удалось сформировать ссылку на подборку. отправляю") != -1:
                                         message_text = "Вот подборка туров по вашему запросу..."
                                         confirmed = 1
-                                    elif message_text.lower().find("следующим сообщением отправлю вам") != -1:
+                                    elif message_text.lower().find("следующим сообщением отправлю") != -1:
                                         message_text = "Следующим сообщением отправлю вам предварительную подборку..."
                                         confirmed = 1
                                     elif message_text.lower().find("подборк") != -1:
@@ -195,17 +198,6 @@ async def process_webhook_bothunter(payloads: list[dict]):
                             cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
                             logger.info(f"Preprocessed ChatGPT response: {cgpt_response_processed}")
                             cgpt_response = json.loads(cgpt_response_processed)
-                            answer = cgpt_response.get("next_message")
-                            if answer.lower().find("следующим сообщением отправлю вам") != -1:
-                                if selections_num == 0:
-                                    answer = "Следующим сообщением отправлю вам предварительную подборку с минимальными ценами. Чтобы было понимание от какого бюджета отталкиваться.\n\nЕсли ничего не понравилось, то дальше просто доработаем под нужные параметры🙌"
-                                else:
-                                    answer = "Следующим сообщением пришлю доработанную подборку.\n\nЕсли ничего не понравится - будем дорабатывать до победного!😊"
-                            await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
-                            import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                       chat_id=chat_id,
-                                                                                       text=answer)
-                            logger.info(f"Imported outgoing message: {import_message_response}")
                         except KeyError as e:
                             logger.error(
                                 f"Got an unexpected response from OpenAI: {cgpt_response_data}. Error: {e}"
@@ -229,6 +221,7 @@ async def process_webhook_bothunter(payloads: list[dict]):
                             logger.info(f"Imported outgoing error message: {import_message_response}")
                             return
 
+                        answer = cgpt_response.get("next_message")
                         confirmed = int(cgpt_response.get("confirmed"))
                         if confirmed:
                             if selections_num >= 3:
@@ -257,13 +250,23 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                             selections_num, last_ts = result.one()
                                             logger.info(f"Cleared selections counter (current value: {selections_num}), and last timestamp (current value: {last_ts}) for user with telegram chat_id: {telegram_chat_id}")
                                 else:
-                                    limit_exceeded_message = "Вы сделали уже 3 подборки за столь короткое время - давайте немного передохнём 🌴\n\nЕсли хотите, могу подключить расширенный поиск с более опытным персональным менеджером Discovery. Это бесплатно и входит в наш премиум-сервис\n\nЯ просто менеджер первой линии и не всегда могу ответить на все интересующие вопросы, т.к. моя основная задача - скорость, чтобы вы долго не ждали ответа😊"
-                                    await telegram_manager.send_message(chat_id=telegram_chat_id, text=limit_exceeded_message)
+                                    await telegram_manager.send_message(chat_id=telegram_chat_id, text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE)
                                     import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                                chat_id=chat_id,
-                                                                                               text=limit_exceeded_message)
+                                                                                               text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE)
                                     logger.info(f"Imported outgoing message with limit exceeded: {import_message_response}")
                                     return
+
+                            if answer.lower().find("следующим сообщением отправлю") != -1:
+                                if selections_num == 0:
+                                    answer = TELEGRAM_PRESELECTION_MESSAGE_1
+                                else:
+                                    answer = TELEGRAM_PRESELECTION_MESSAGE_2
+                            await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
+                            import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                       chat_id=chat_id,
+                                                                                       text=answer)
+                            logger.info(f"Imported outgoing preselection message: {import_message_response}")
 
                             logger.info(
                                 f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
@@ -278,12 +281,11 @@ async def process_webhook_bothunter(payloads: list[dict]):
 
                                 if not selection_dict:
                                     logger.error("Got empty selection response")
-                                    empty_selection_response = "К сожалению, не удалось подобрать туры на выбранные вами даты.\n\nЕсли хотите, могу подключить расширенный поиск с более опытным персональным менеджером Discovery. Это бесплатно и входит в наш премиум-сервис\n\nЯ просто менеджер первой линии и не всегда могу ответить на все интересующие вопросы, т.к. моя основная задача - скорость, чтобы вы долго не ждали ответа😊"
                                     await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                        text=empty_selection_response)
+                                                                        text=TELEGRAM_EMPTY_SELECTION_MESSAGE)
                                     import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                                chat_id=chat_id,
-                                                                                               text=empty_selection_response)
+                                                                                               text=TELEGRAM_EMPTY_SELECTION_MESSAGE)
                                     logger.info(f"Imported outgoing empty selection message: {import_message_response}")
                                     return
 
@@ -319,9 +321,9 @@ async def process_webhook_bothunter(payloads: list[dict]):
 
                                 await asyncio.sleep(10)
                                 if selections_num == 1:  # we send first reminder after first selection
-                                    reminder = "Буду ждать от Вас обратной связи, если необходимо что-то доработать в существующей подборке или сделать новую😊\n\nПонимаю, что нужно какое-то время, чтобы ее изучить.\nПодскажите, если от Вас не будет ответа в течение нескольких часов, будет удобно если свяжемся с Вами завтра для более подробной консультации по какому-то из отелей? Ну или вообще все переиграем на другое направление, мы для этого и делаем свою работу🙌"
+                                    reminder = TELEGRAM_POSTSELECTION_MESSAGE_1
                                 else:
-                                    reminder = "Ожидаю от вас реакции по данной подборке"
+                                    reminder = TELEGRAM_POSTSELECTION_MESSAGE_2
                                 await telegram_manager.send_message(chat_id=telegram_chat_id, text=reminder)
                                 import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                            chat_id=chat_id,
@@ -363,6 +365,12 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                                                                            chat_id=chat_id,
                                                                                            text=TELEGRAM_ERROR_MESSAGE)
                                 logger.info(f"Imported outgoing error message: {import_message_response}")
+                        else:
+                            await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
+                            import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                       chat_id=chat_id,
+                                                                                       text=answer)
+                            logger.info(f"Imported outgoing message: {import_message_response}")
 
         else:
             logger.error(f"Got a new_message event from BotHunter lead who we don't have in DB: {telegram_chat_id}")
