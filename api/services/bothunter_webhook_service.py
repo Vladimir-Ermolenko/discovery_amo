@@ -1,11 +1,12 @@
 import json
 import asyncio
+from datetime import datetime, timedelta, timezone
 
 from aiohttp import ClientTimeout
 from aiohttp.client_exceptions import ClientResponseError
 
 from pg.models import bothunter_leads_table
-from sqlalchemy import select, insert
+from sqlalchemy import select, insert, update, func
 
 from api.core.dependencies import amo_manager, logger, whatcrm_manager, async_session, chatgpt_manager, telegram_manager, TELEGRAM_ERROR_MESSAGE
 
@@ -14,14 +15,13 @@ async def process_webhook_bothunter(payloads: list[dict]):
     chatgpt_manager.clear_message_history()
 
     # add filtering unprocessed by lead name from BotHunter request
-    updates = payloads
 
-    update = updates[0]
-    telegram_user_name = update.get("user_name")
-    telegram_chat_id = update.get("chat_id")
-    telegram_user_id = update.get("user_id")
-    phone_number = update.get("phone_number").replace("+", "")
-    lead_name = update.get("lead_name")
+    payload = payloads[0]
+    telegram_user_name = payload.get("user_name")
+    telegram_chat_id = payload.get("chat_id")
+    telegram_user_id = payload.get("user_id")
+    phone_number = payload.get("phone_number").replace("+", "")
+    lead_name = payload.get("lead_name")
 
     # get not_processed_ids
     try:
@@ -52,7 +52,7 @@ async def process_webhook_bothunter(payloads: list[dict]):
         return
 
     # check whether we got quiz info from bothunter or a message after that
-    if len(updates) == 1 and update.get("event_type") == "quiz_submitted":
+    if len(payloads) == 1 and payload.get("event_type") == "quiz_submitted":
         if telegram_user_name in amo_deal_ids or phone_number in amo_deal_ids or telegram_user_id in amo_deal_ids:
             amo_id = ""
             for key, value in amo_deal_ids_dict.items():
@@ -129,6 +129,7 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                                                            text=message)
                 logger.info(f"Imported outgoing message: {import_message_response}")
 
+    # we have more than one payload only if it is batch of new_message events
     else:
         async with async_session() as session:
             async with session.begin():
@@ -140,9 +141,11 @@ async def process_webhook_bothunter(payloads: list[dict]):
         if lead:
             # if telegram_user_name.lower() in ["voverm", "voverm_work", "spellbreaker"] or telegram_user_id in ["201166622", "328571405", "6540042411"]:
             chat_id = str(lead["chat_id"])
+            selections_num = int(lead["selections_num"])
+            selection_last_timestamp = lead["selection_last_timestamp"]
 
-            for update in updates:
-                message_content = update.get("text")
+            for payload in payloads:
+                message_content = payload.get("text")
                 import_message_response = await amo_manager.import_message(message_type="incoming", chat_id=chat_id, text=message_content)
                 logger.info(f"Imported incoming message: {import_message_response}")
 
@@ -192,10 +195,6 @@ async def process_webhook_bothunter(payloads: list[dict]):
                         cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
                         logger.info(f"Preprocessed ChatGPT response: {cgpt_response_processed}")
                         cgpt_response = json.loads(cgpt_response_processed)
-                        answer = cgpt_response.get("next_message")
-                        if answer.lower().find("следующим сообщением отправлю вам") != -1:
-                            answer = "Следующим сообщением отправлю вам предварительную подборку с минимальными ценами. Чтобы было понимание от какого бюджета отталкиваться.\n\nЕсли ничего не понравилось, то дальше просто доработаем под нужные параметры🙌"
-                        confirmed = int(cgpt_response.get("confirmed"))
                     except KeyError as e:
                         logger.error(
                             f"Got an unexpected response from OpenAI: {cgpt_response_data}. Error: {e}"
@@ -219,12 +218,55 @@ async def process_webhook_bothunter(payloads: list[dict]):
                         logger.info(f"Imported outgoing error message: {import_message_response}")
                         return
 
-                    await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
-                    import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
-                                                                               text=answer)
-                    logger.info(f"Imported outgoing message: {import_message_response}")
-
+                    confirmed = int(cgpt_response.get("confirmed"))
                     if confirmed:
+                        if selections_num >= 3:
+                            now = datetime.now(timezone.utc)
+
+                            if selection_last_timestamp is not None and selection_last_timestamp > now - timedelta(hours=24):
+                                logger.info(
+                                    f"Third selection for user with telegram_chat_id {telegram_chat_id} was sent more than 24 hours ago")
+                                async with async_session() as session:
+                                    async with session.begin():
+                                        stmt = (
+                                            update(bothunter_leads_table)
+                                            .where(
+                                                bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)
+                                            )
+                                            .values(
+                                                selections_num=0,
+                                                selection_last_timestamp=None
+                                            )
+                                            .returning(
+                                                bothunter_leads_table.c.selections_num,
+                                                bothunter_leads_table.c.selection_last_timestamp
+                                            )
+                                        )
+
+                                        result = await session.execute(stmt)
+                                        selections_num, last_ts = result.one()
+                                        logger.info(f"Cleared selections counter (current value: {selections_num}), and last timestamp (current value: {last_ts}) for user with telegram chat_id: {telegram_chat_id}")
+                            else:
+                                limit_exceeded_message = "Вы сделали уже 3 подборки за столь короткое время - давайте немного передохнём 🌴\n\nЕсли хотите, могу подключить расширенный поиск с более опытным персональным менеджером Discovery. Это бесплатно и входит в наш премиум-сервис\n\nЯ просто менеджер первой линии и не всегда могу ответить на все интересующие вопросы, т.к. моя основная задача - скорость, чтобы вы долго не ждали ответа😊"
+                                await telegram_manager.send_message(chat_id=telegram_chat_id, text=limit_exceeded_message)
+                                import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                           chat_id=chat_id,
+                                                                                           text=limit_exceeded_message)
+                                logger.info(f"Imported outgoing message with limit exceeded: {import_message_response}")
+                                return
+
+                        answer = cgpt_response.get("next_message")
+                        if answer.lower().find("следующим сообщением отправлю вам") != -1:
+                            if selections_num == 0:
+                                answer = "Следующим сообщением отправлю вам предварительную подборку с минимальными ценами. Чтобы было понимание от какого бюджета отталкиваться.\n\nЕсли ничего не понравилось, то дальше просто доработаем под нужные параметры🙌"
+                            else:
+                                answer = "Следующим сообщением пришлю доработанную подборку.\n\nЕсли ничего не понравится - будем дорабатывать до победного!😊"
+                        await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
+                        import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                   chat_id=chat_id,
+                                                                                   text=answer)
+                        logger.info(f"Imported outgoing message: {import_message_response}")
+
                         logger.info(
                             f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
                         )
@@ -241,6 +283,28 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                 empty_selection_response = "К сожалению, не удалось подобрать туры на выбранные вами даты.\n\nЕсли хотите, могу подключить расширенный поиск с более опытным персональным менеджером Discovery. Это бесплатно и входит в наш премиум-сервис\n\nЯ просто менеджер первой линии и не всегда могу ответить на все интересующие вопросы, т.к. моя основная задача - скорость, чтобы вы долго не ждали ответа😊"
                                 await telegram_manager.send_message(chat_id=telegram_chat_id,
                                                                     text=empty_selection_response)
+                                async with async_session() as session:
+                                    async with session.begin():
+                                        stmt = (
+                                            update(bothunter_leads_table)
+                                            .where(
+                                                bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)
+                                            )
+                                            .values(
+                                                selections_num=bothunter_leads_table.c.selections_num + 1,
+                                                selection_last_timestamp=func.now()
+                                            )
+                                            .returning(
+                                                bothunter_leads_table.c.selections_num,
+                                                bothunter_leads_table.c.selection_last_timestamp
+                                            )
+                                        )
+
+                                        result = await session.execute(stmt)
+                                        selections_num, last_ts = result.one()
+                                        logger.info(f"Inserted selections num: {selections_num}, last timestamp: {last_ts} for user with telegram chat_id: {telegram_chat_id}")
+
+
                                 import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                            chat_id=chat_id,
                                                                                            text=empty_selection_response)
@@ -257,7 +321,10 @@ async def process_webhook_bothunter(payloads: list[dict]):
                             logger.info(f"Moved lead: {import_message_response} to processed by bot")
 
                             await asyncio.sleep(10)
-                            reminder = "Буду ждать от Вас обратной связи, если необходимо что-то доработать в существующей подборке или сделать новую😊\n\nПонимаю, что нужно какое-то время, чтобы ее изучить.\nПодскажите, если от Вас не будет ответа в течение нескольких часов, будет удобно если свяжемся с Вами завтра для более подробной консультации по какому-то из отелей? Ну или вообще все переиграем на другое направление, мы для этого и делаем свою работу🙌"
+                            if selections_num == 0:
+                                reminder = "Буду ждать от Вас обратной связи, если необходимо что-то доработать в существующей подборке или сделать новую😊\n\nПонимаю, что нужно какое-то время, чтобы ее изучить.\nПодскажите, если от Вас не будет ответа в течение нескольких часов, будет удобно если свяжемся с Вами завтра для более подробной консультации по какому-то из отелей? Ну или вообще все переиграем на другое направление, мы для этого и делаем свою работу🙌"
+                            else:
+                                reminder = "Ожидаю от вас реакции по данной подборке"
                             await telegram_manager.send_message(chat_id=telegram_chat_id, text=reminder)
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
@@ -299,3 +366,6 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                                                                        chat_id=chat_id,
                                                                                        text=TELEGRAM_ERROR_MESSAGE)
                             logger.info(f"Imported outgoing error message: {import_message_response}")
+
+        else:
+            logger.error(f"Got a new_message event from BotHunter lead who we don't have in DB: {telegram_chat_id}")

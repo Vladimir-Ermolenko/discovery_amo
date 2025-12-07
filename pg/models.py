@@ -71,5 +71,8 @@ bothunter_leads_table = Table(
     Column("chat_id", UUID),
     Column("contact_id", BigInteger),
     Column("telegram_user_id", BigInteger),
+    Column("selections_num", Integer, server_default="0"),
+    Column("selection_last_timestamp", TIMESTAMP(timezone=True), nullable=True),
+    Column("id", BigInteger, primary_key=True),
     schema="amo"
 )

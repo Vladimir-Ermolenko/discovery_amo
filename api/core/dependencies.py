@@ -1,7 +1,3 @@
-import asyncio
-from sqlalchemy import select, insert
-from pg.models import bothunter_leads_table
-
 from utils.config_reader import ConfigReader
 from utils.logging_configurator import LoggingConfigurator
 from utils.session_manager import SessionManager
