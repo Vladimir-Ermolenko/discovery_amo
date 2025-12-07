@@ -180,7 +180,7 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                     elif message_text.lower().find("к сожалению, не удалось сформировать ссылку на подборку. отправляю") != -1:
                                         message_text = "Вот подборка туров по вашему запросу..."
                                         confirmed = 1
-                                    elif message_text.lower().find("следующим сообщением отправлю") != -1:
+                                    elif message_text.lower().find("следующим сообщением") != -1:
                                         message_text = "Следующим сообщением отправлю вам предварительную подборку..."
                                         confirmed = 1
                                     elif message_text.lower().find("подборк") != -1:
@@ -257,7 +257,7 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                     logger.info(f"Imported outgoing message with limit exceeded: {import_message_response}")
                                     return
 
-                            if answer.lower().find("следующим сообщением отправлю") != -1:
+                            if answer.lower().find("следующим сообщением") != -1:
                                 if selections_num == 0:
                                     answer = TELEGRAM_PRESELECTION_MESSAGE_1
                                 else:
