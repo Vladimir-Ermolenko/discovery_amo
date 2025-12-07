@@ -195,6 +195,17 @@ async def process_webhook_bothunter(payloads: list[dict]):
                             cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
                             logger.info(f"Preprocessed ChatGPT response: {cgpt_response_processed}")
                             cgpt_response = json.loads(cgpt_response_processed)
+                            answer = cgpt_response.get("next_message")
+                            if answer.lower().find("следующим сообщением отправлю вам") != -1:
+                                if selections_num == 0:
+                                    answer = "Следующим сообщением отправлю вам предварительную подборку с минимальными ценами. Чтобы было понимание от какого бюджета отталкиваться.\n\nЕсли ничего не понравилось, то дальше просто доработаем под нужные параметры🙌"
+                                else:
+                                    answer = "Следующим сообщением пришлю доработанную подборку.\n\nЕсли ничего не понравится - будем дорабатывать до победного!😊"
+                            await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
+                            import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                       chat_id=chat_id,
+                                                                                       text=answer)
+                            logger.info(f"Imported outgoing message: {import_message_response}")
                         except KeyError as e:
                             logger.error(
                                 f"Got an unexpected response from OpenAI: {cgpt_response_data}. Error: {e}"
@@ -255,18 +266,6 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                     logger.info(f"Imported outgoing message with limit exceeded: {import_message_response}")
                                     return
 
-                            answer = cgpt_response.get("next_message")
-                            if answer.lower().find("следующим сообщением отправлю вам") != -1:
-                                if selections_num == 0:
-                                    answer = "Следующим сообщением отправлю вам предварительную подборку с минимальными ценами. Чтобы было понимание от какого бюджета отталкиваться.\n\nЕсли ничего не понравилось, то дальше просто доработаем под нужные параметры🙌"
-                                else:
-                                    answer = "Следующим сообщением пришлю доработанную подборку.\n\nЕсли ничего не понравится - будем дорабатывать до победного!😊"
-                            await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
-                            import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                       chat_id=chat_id,
-                                                                                       text=answer)
-                            logger.info(f"Imported outgoing message: {import_message_response}")
-
                             logger.info(
                                 f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
                             )
@@ -320,7 +319,7 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                 logger.info(f"Moved lead: {import_message_response} to processed by bot")
 
                                 await asyncio.sleep(10)
-                                if selections_num == 0:
+                                if selections_num == 1:  # we send first reminder after first selection
                                     reminder = "Буду ждать от Вас обратной связи, если необходимо что-то доработать в существующей подборке или сделать новую😊\n\nПонимаю, что нужно какое-то время, чтобы ее изучить.\nПодскажите, если от Вас не будет ответа в течение нескольких часов, будет удобно если свяжемся с Вами завтра для более подробной консультации по какому-то из отелей? Ну или вообще все переиграем на другое направление, мы для этого и делаем свою работу🙌"
                                 else:
                                     reminder = "Ожидаю от вас реакции по данной подборке"
