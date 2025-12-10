@@ -159,6 +159,46 @@ async def process_webhook_bothunter(payloads: list[dict]):
                             "telegram_user_id") == telegram_user_id:
                         amo_id = key
                 if amo_id:
+                    chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
+                    chat_history_sorted = sorted(chat_history_response["messages"],
+                                                 key=lambda x: x["timestamp"])
+                    messages_history_for_selection = ""
+                    confirmed = 0
+                    for message in chat_history_sorted:
+                        message_text = message.get("message").get("text")
+                        if message_text != TELEGRAM_ERROR_MESSAGE:
+                            if message.get("sender").get("id") != amo_manager.bot_id:
+                                chatgpt_manager.update_message_history("incoming", text=message_text,
+                                                                       chat_id=telegram_chat_id)
+                            else:
+                                # rebuild previous selection messages to not include all data
+                                if message_text.lower().find("вот подборка туров по вашему запросу") != -1:
+                                    message_text = "Вот подборка туров по вашему запросу..."
+                                    confirmed = 1
+                                elif message_text.lower().find(
+                                        "на конкретную дату, к сожалению, нет рейсов, поэтому") != -1:
+                                    message_text = "Вот подборка туров по вашему запросу..."
+                                    confirmed = 1
+                                elif message_text.lower().find(
+                                        "к сожалению, не удалось сформировать ссылку на подборку. отправляю") != -1:
+                                    message_text = "Вот подборка туров по вашему запросу..."
+                                    confirmed = 1
+                                elif message_text.lower().find("следующим сообщением") != -1:
+                                    message_text = "Следующим сообщением отправлю вам предварительную подборку..."
+                                    confirmed = 1
+                                elif message_text.lower().find("подборк") != -1:
+                                    confirmed = 1
+                                chatgpt_manager.update_message_history("outgoing",
+                                                                       text=json.dumps(
+                                                                           {"next_message": message_text,
+                                                                            "confirmed": int(confirmed)},
+                                                                           ensure_ascii=False),
+                                                                       chat_id=telegram_chat_id)
+
+                            messages_history_for_selection += message_text + "\n"
+
+                    messages_history_for_selection += "\nминималка"
+
                     try:
                         cgpt_response_data = await chatgpt_manager.send_request(chat_id=telegram_chat_id,
                                                                                 session=whatcrm_manager.session_manager.session)
@@ -238,46 +278,6 @@ async def process_webhook_bothunter(payloads: list[dict]):
                         logger.info(f"Imported outgoing preselection message: {import_message_response}")
 
                         try:
-                            chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
-                            chat_history_sorted = sorted(chat_history_response["messages"],
-                                                         key=lambda x: x["timestamp"])
-                            messages_history_for_selection = ""
-                            confirmed = 0
-                            for message in chat_history_sorted:
-                                message_text = message.get("message").get("text")
-                                if message_text != TELEGRAM_ERROR_MESSAGE:
-                                    if message.get("sender").get("id") != amo_manager.bot_id:
-                                        chatgpt_manager.update_message_history("incoming", text=message_text,
-                                                                               chat_id=telegram_chat_id)
-                                    else:
-                                        # rebuild previous selection messages to not include all data
-                                        if message_text.lower().find("вот подборка туров по вашему запросу") != -1:
-                                            message_text = "Вот подборка туров по вашему запросу..."
-                                            confirmed = 1
-                                        elif message_text.lower().find(
-                                                "на конкретную дату, к сожалению, нет рейсов, поэтому") != -1:
-                                            message_text = "Вот подборка туров по вашему запросу..."
-                                            confirmed = 1
-                                        elif message_text.lower().find(
-                                                "к сожалению, не удалось сформировать ссылку на подборку. отправляю") != -1:
-                                            message_text = "Вот подборка туров по вашему запросу..."
-                                            confirmed = 1
-                                        elif message_text.lower().find("следующим сообщением") != -1:
-                                            message_text = "Следующим сообщением отправлю вам предварительную подборку..."
-                                            confirmed = 1
-                                        elif message_text.lower().find("подборк") != -1:
-                                            confirmed = 1
-                                        chatgpt_manager.update_message_history("outgoing",
-                                                                               text=json.dumps(
-                                                                                   {"next_message": message_text,
-                                                                                    "confirmed": int(confirmed)},
-                                                                                   ensure_ascii=False),
-                                                                               chat_id=telegram_chat_id)
-
-                                    messages_history_for_selection += message_text + "\n"
-
-                            messages_history_for_selection += "\nминималка"
-
                             logger.info(
                                 f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
                             )
