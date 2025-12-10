@@ -7,9 +7,9 @@ def setup_followup_scheduler() -> AsyncIOScheduler:
     scheduler = AsyncIOScheduler()
 
     scheduler.add_job(
-        lambda: asyncio.create_task(process_followups()),
+        process_followups,
         trigger="interval",
-        minutes=10,
+        minutes=5,
         max_instances=1,
         coalesce=True,
         misfire_grace_time=300,
