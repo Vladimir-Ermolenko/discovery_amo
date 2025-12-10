@@ -5,6 +5,7 @@ from api.router import router as api_router
 
 from api.core.dependencies import whatcrm_manager, logger
 from api.services.user_queues import user_workers
+from utils.job_scheduler import setup_followup_scheduler
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
@@ -23,14 +24,25 @@ async def lifespan(application: FastAPI):
         await whatcrm_manager.set_webhook(messenger="wa", webhook_url=whatcrm_manager.webhook_url)
         logger.info(f"WhatsApp whatcrm webhook set to {whatcrm_manager.webhook_url}")
 
+    application.state.followup_scheduler = setup_followup_scheduler()
+    application.state.followup_scheduler.start()
+
+    logger.info("Follow-up scheduler started")
+
     yield
+
+    logger.info("Bot is shutting down...")
 
     # shutdown: stop all workers
     for task in user_workers.values():
         task.cancel()
 
     await whatcrm_manager.session_manager.close_session()
-    logger.info("Bot is shutting down...")
+
+    scheduler = application.state.followup_scheduler
+    scheduler.shutdown(wait=False)
+
+    logger.info("Follow-up scheduler stopped")
 
 
 app = FastAPI(title="Discovery AMO Webhook Service", lifespan=lifespan)

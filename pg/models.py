@@ -1,4 +1,4 @@
-from sqlalchemy import Table, Column, Text, MetaData, String, BigInteger, Integer
+from sqlalchemy import Table, Column, Text, MetaData, String, BigInteger, Integer, Boolean
 from sqlalchemy.dialects.postgresql import TIMESTAMP, CHAR, UUID
 from sqlalchemy.sql import func
 
@@ -74,5 +74,6 @@ bothunter_leads_table = Table(
     Column("selections_num", Integer, server_default="0"),
     Column("selection_last_timestamp", TIMESTAMP(timezone=True), nullable=True),
     Column("id", BigInteger, primary_key=True),
+    Column("price_followup_sent", Boolean, nullable=False),
     schema="amo"
 )
