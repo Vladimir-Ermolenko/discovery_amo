@@ -159,42 +159,9 @@ async def process_webhook_bothunter(payloads: list[dict]):
                             "telegram_user_id") == telegram_user_id:
                         amo_id = key
                 if amo_id:
-                    chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
-                    chat_history_sorted = sorted(chat_history_response["messages"], key=lambda x: x["timestamp"])
-                    messages_history_for_selection = ""
-                    confirmed = 0
-                    for message in chat_history_sorted:
-                        message_text = message.get("message").get("text")
-                        if message_text != TELEGRAM_ERROR_MESSAGE:
-                            if message.get("sender").get("id") != amo_manager.bot_id:
-                                chatgpt_manager.update_message_history("incoming", text=message_text,
-                                                                       chat_id=telegram_chat_id)
-                            else:
-                                # rebuild previous selection messages to not include all data
-                                if message_text.lower().find("вот подборка туров по вашему запросу") != -1:
-                                    message_text = "Вот подборка туров по вашему запросу..."
-                                    confirmed = 1
-                                elif message_text.lower().find("на конкретную дату, к сожалению, нет рейсов, поэтому") != -1:
-                                    message_text = "Вот подборка туров по вашему запросу..."
-                                    confirmed = 1
-                                elif message_text.lower().find("к сожалению, не удалось сформировать ссылку на подборку. отправляю") != -1:
-                                    message_text = "Вот подборка туров по вашему запросу..."
-                                    confirmed = 1
-                                elif message_text.lower().find("следующим сообщением") != -1:
-                                    message_text = "Следующим сообщением отправлю вам предварительную подборку..."
-                                    confirmed = 1
-                                elif message_text.lower().find("подборк") != -1:
-                                    confirmed = 1
-                                chatgpt_manager.update_message_history("outgoing",
-                                                                       text=json.dumps({"next_message": message_text, "confirmed": int(confirmed)}, ensure_ascii=False),
-                                                                       chat_id=telegram_chat_id)
-
-                            messages_history_for_selection += message_text + "\n"
-
-                    messages_history_for_selection += "\nминималка"
-                    cgpt_response_data = await chatgpt_manager.send_request(chat_id=telegram_chat_id,
-                                                                            session=whatcrm_manager.session_manager.session)
                     try:
+                        cgpt_response_data = await chatgpt_manager.send_request(chat_id=telegram_chat_id,
+                                                                                session=whatcrm_manager.session_manager.session)
                         cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
                         logger.info(f"Preprocessed ChatGPT response: {cgpt_response_processed}")
                         cgpt_response = json.loads(cgpt_response_processed)
@@ -220,6 +187,8 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                                                                    text=TELEGRAM_ERROR_MESSAGE)
                         logger.info(f"Imported outgoing error message: {import_message_response}")
                         return
+                    except Exception as e:
+                        logger.error(f"Got an unexpected error from OpenAI: {e}")
 
                     answer = cgpt_response.get("next_message")
                     confirmed = int(cgpt_response.get("confirmed"))
@@ -268,11 +237,51 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                                                                    text=answer)
                         logger.info(f"Imported outgoing preselection message: {import_message_response}")
 
-                        logger.info(
-                            f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
-                        )
-
                         try:
+                            chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
+                            chat_history_sorted = sorted(chat_history_response["messages"],
+                                                         key=lambda x: x["timestamp"])
+                            messages_history_for_selection = ""
+                            confirmed = 0
+                            for message in chat_history_sorted:
+                                message_text = message.get("message").get("text")
+                                if message_text != TELEGRAM_ERROR_MESSAGE:
+                                    if message.get("sender").get("id") != amo_manager.bot_id:
+                                        chatgpt_manager.update_message_history("incoming", text=message_text,
+                                                                               chat_id=telegram_chat_id)
+                                    else:
+                                        # rebuild previous selection messages to not include all data
+                                        if message_text.lower().find("вот подборка туров по вашему запросу") != -1:
+                                            message_text = "Вот подборка туров по вашему запросу..."
+                                            confirmed = 1
+                                        elif message_text.lower().find(
+                                                "на конкретную дату, к сожалению, нет рейсов, поэтому") != -1:
+                                            message_text = "Вот подборка туров по вашему запросу..."
+                                            confirmed = 1
+                                        elif message_text.lower().find(
+                                                "к сожалению, не удалось сформировать ссылку на подборку. отправляю") != -1:
+                                            message_text = "Вот подборка туров по вашему запросу..."
+                                            confirmed = 1
+                                        elif message_text.lower().find("следующим сообщением") != -1:
+                                            message_text = "Следующим сообщением отправлю вам предварительную подборку..."
+                                            confirmed = 1
+                                        elif message_text.lower().find("подборк") != -1:
+                                            confirmed = 1
+                                        chatgpt_manager.update_message_history("outgoing",
+                                                                               text=json.dumps(
+                                                                                   {"next_message": message_text,
+                                                                                    "confirmed": int(confirmed)},
+                                                                                   ensure_ascii=False),
+                                                                               chat_id=telegram_chat_id)
+
+                                    messages_history_for_selection += message_text + "\n"
+
+                            messages_history_for_selection += "\nминималка"
+
+                            logger.info(
+                                f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
+                            )
+
                             selection_dict = await whatcrm_manager.session_manager.post(
                                 "https://discovery-amo.ru/build_selection",
                                 json={"chat_id": chat_id, "text": messages_history_for_selection},
@@ -316,8 +325,13 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                                                                        chat_id=chat_id,
                                                                                        text=selection_text)
                             logger.info(f"Imported outgoing message with selection: {import_message_response}")
-                            await amo_manager.move_deal(lead_id=amo_id, status_id_to_move=74461338)
-                            logger.info(f"Moved lead: {import_message_response} to processed by bot")
+                            if amo_id in not_processed_ids_dict.keys():
+                                await amo_manager.move_deal(lead_id=amo_id, status_id_to_move=74461338)
+                                logger.info(f"Moved lead: {amo_id} to processed by bot")
+                            elif amo_id in processed_by_bot_ids_dict.keys():
+                                logger.info(f"Lead: {amo_id} already in processed by bot")
+                            else:
+                                logger.info(f"Somehow lead: {amo_id} is not in not processed and not in processed by bot")
 
                             await asyncio.sleep(10)
                             if selections_num == 1:  # we send first reminder after first selection

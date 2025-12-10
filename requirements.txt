@@ -1,3 +1,4 @@
+apscheduler==3.11.1
 aiofiles==24.1.0
 aiogram==3.22.0
 aiohappyeyeballs==2.6.1
