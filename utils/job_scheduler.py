@@ -9,7 +9,7 @@ def setup_followup_scheduler() -> AsyncIOScheduler:
     scheduler.add_job(
         process_followups,
         trigger="interval",
-        minutes=5,
+        minutes=10,
         max_instances=1,
         coalesce=True,
         misfire_grace_time=300,
