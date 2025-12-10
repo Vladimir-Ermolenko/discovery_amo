@@ -23,7 +23,7 @@ async def process_followups():
 
     deals = await amo_manager.get_deals_by_status_safe(status="processed by bot")
 
-    for amo_id, contact_dict in deals:
+    for amo_id, contact_dict in deals.items():
         contact_id = contact_dict.get("contact_id")
         async with async_session() as session:
             async with session.begin():
