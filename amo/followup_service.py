@@ -19,7 +19,7 @@ def needs_followup(last_message) -> bool:
 
 
 async def process_followups():
-    logger.info("AmoCRM follow-up polling started")
+    # logger.info("AmoCRM follow-up polling started")
 
     deals = await amo_manager.get_deals_by_status_safe(status="processed by bot")
 
@@ -59,4 +59,4 @@ async def process_followups():
             except Exception as e:
                 logger.error(f"Follow-up failed for lead {amo_id}: {e}")
 
-    logger.info("CRM follow-up polling finished")
+    # logger.info("AmoCRM follow-up polling finished")

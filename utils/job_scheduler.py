@@ -1,4 +1,3 @@
-import asyncio
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 from amo.followup_service import process_followups

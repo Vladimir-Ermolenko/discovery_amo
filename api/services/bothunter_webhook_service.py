@@ -174,19 +174,17 @@ async def process_webhook_bothunter(payloads: list[dict]):
                                 # rebuild previous selection messages to not include all data
                                 if message_text.lower().find("вот подборка туров по вашему запросу") != -1:
                                     message_text = "Вот подборка туров по вашему запросу..."
-                                    confirmed = 1
+                                    confirmed = 0
                                 elif message_text.lower().find(
                                         "на конкретную дату, к сожалению, нет рейсов, поэтому") != -1:
                                     message_text = "Вот подборка туров по вашему запросу..."
-                                    confirmed = 1
+                                    confirmed = 0
                                 elif message_text.lower().find(
                                         "к сожалению, не удалось сформировать ссылку на подборку. отправляю") != -1:
                                     message_text = "Вот подборка туров по вашему запросу..."
-                                    confirmed = 1
+                                    confirmed = 0
                                 elif message_text.lower().find("следующим сообщением") != -1:
                                     message_text = "Следующим сообщением отправлю вам предварительную подборку..."
-                                    confirmed = 1
-                                elif message_text.lower().find("подборк") != -1:
                                     confirmed = 1
                                 chatgpt_manager.update_message_history("outgoing",
                                                                        text=json.dumps(
