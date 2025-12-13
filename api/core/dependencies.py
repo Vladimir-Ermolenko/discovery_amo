@@ -21,13 +21,16 @@ whatcrm_manager = WhatcrmManager(
     session_manager=session_manager,
     whatcrm_token=config.get("WHATCRM_XCRM_TOKEN")
 )
-chatgpt_manager = ChatGPTManager(
-    url = config.get("CHATGPT_URL"),
-    org_key=config.get("ORG_KEY_CHATGPT"),
-    api_key=config.get("API_KEY_CHATGPT"),
-    personality=config.get("CHATGPT_PERSONALITY"),
-    instructions=config.get("CHATGPT_INSTRUCTIONS_BOTHUNTER")
-)
+
+def create_chatgpt_manager() -> ChatGPTManager:
+    return ChatGPTManager(
+        url=config.get("CHATGPT_URL"),
+        org_key=config.get("ORG_KEY_CHATGPT"),
+        api_key=config.get("API_KEY_CHATGPT"),
+        personality=config.get("CHATGPT_PERSONALITY"),
+        instructions=config.get("CHATGPT_INSTRUCTIONS_BOTHUNTER"),
+    )
+
 amo_manager = AmoManager(
     base_url=config.get("AMO_BASE_URL"),
     token=config.get("TOKEN_AMO_TELEGRAM"),

@@ -3,7 +3,7 @@ from typing import Dict
 from time import monotonic
 
 from api.services.bothunter_webhook_service import process_webhook_bothunter
-from api.core.dependencies import logger
+from api.core.dependencies import logger, create_chatgpt_manager
 
 user_queues: Dict[str, asyncio.Queue] = {}
 user_workers: Dict[str, asyncio.Task] = {}
@@ -42,6 +42,7 @@ async def enqueue_payload(payload: dict):
 
 async def _user_worker(user_id: str):
     queue = user_queues[user_id]
+    chatgpt_manager = create_chatgpt_manager()
 
     try:
         while True:
@@ -72,7 +73,7 @@ async def _user_worker(user_id: str):
 
             # process the FULL BATCH at once
             try:
-                await process_webhook_bothunter(batch)
+                await process_webhook_bothunter(batch, chatgpt_manager)
             except Exception as e:
                 # don't let worker die silently
                 logger.error(f"Batch processing error for user {user_id}: {e}")
