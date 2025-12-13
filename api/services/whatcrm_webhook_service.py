@@ -12,8 +12,11 @@ from asyncpg import InterfaceError, PostgresError
 from aiohttp import ClientTimeout
 from aiohttp.client_exceptions import ContentTypeError, ClientResponseError
 
-from api.core.dependencies import whatcrm_manager, logger, async_session, amo_manager, chatgpt_manager, config, TEST_USERS
+from api.core.dependencies import whatcrm_manager, logger, async_session, amo_manager, create_chatgpt_manager, config, TEST_USERS
 from pg.models import telegram_messages_table, telegram_leads_table, whatsapp_messages_table, whatsapp_leads_table, countries_table
+
+
+chatgpt_manager = create_chatgpt_manager()
 
 async def process_webhook_whatcrm(payload: dict):
     """
