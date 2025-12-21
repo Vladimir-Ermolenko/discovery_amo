@@ -75,5 +75,6 @@ bothunter_leads_table = Table(
     Column("selection_last_timestamp", TIMESTAMP(timezone=True), nullable=True),
     Column("id", BigInteger, primary_key=True),
     Column("price_followup_sent", Boolean, nullable=False),
+    Column("amo_lead_id", BigInteger),
     schema="amo"
 )
