@@ -11,7 +11,8 @@ from sqlalchemy import select, insert, update, func
 from api.core.dependencies import (amo_manager, logger, whatcrm_manager, async_session, telegram_manager,
                                    TELEGRAM_ERROR_MESSAGE, TELEGRAM_PRESELECTION_MESSAGE_1, TELEGRAM_PRESELECTION_MESSAGE_2,
                                    TELEGRAM_POSTSELECTION_MESSAGE_1, TELEGRAM_POSTSELECTION_MESSAGE_2,
-                                   TELEGRAM_LIMIT_EXCEEDED_MESSAGE, TELEGRAM_EMPTY_SELECTION_MESSAGE)
+                                   TELEGRAM_LIMIT_EXCEEDED_MESSAGE, TELEGRAM_EMPTY_SELECTION_MESSAGE,
+                                   TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
 
 # chatgpt_manager is needed only for "new_message" events
 async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
@@ -361,42 +362,42 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         except ClientResponseError:
                             logger.error("HTTP error while calling discovery", exc_info=True)
                             await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text=TELEGRAM_ERROR_MESSAGE)
+                                                                text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
-                                                                                       text=TELEGRAM_ERROR_MESSAGE)
+                                                                                       text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
                             logger.warning(
-                                f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
+                                f"Imported outgoing error after preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
 
                         except asyncio.TimeoutError:
                             logger.error("Discovery request timeout", exc_info=True)
                             await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text=TELEGRAM_ERROR_MESSAGE)
+                                                                text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
-                                                                                       text=TELEGRAM_ERROR_MESSAGE)
+                                                                                       text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
                             logger.warning(
-                                f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
+                                f"Imported outgoing error after preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
 
                         except RuntimeError as e:
                             logger.error(f"Caught RuntimeError: {e}")
                             await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text=TELEGRAM_ERROR_MESSAGE)
+                                                                text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
-                                                                                       text=TELEGRAM_ERROR_MESSAGE)
+                                                                                       text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
                             logger.warning(
-                                f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
+                                f"Imported outgoing error after preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
 
                         except Exception as e:
                             logger.error(f"Unexpected error when calling discovery: {e}", exc_info=True)
                             await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text=TELEGRAM_ERROR_MESSAGE)
+                                                                text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
-                                                                                       text=TELEGRAM_ERROR_MESSAGE)
+                                                                                       text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
                             logger.warning(
-                                f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
+                                f"Imported outgoing error after preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
                     else:
                         await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
                         import_message_response = await amo_manager.import_message(message_type="outgoing",
