@@ -323,7 +323,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                     result = await session.execute(stmt)
                                     selections_num, last_ts = result.one()
                                     logger.info(
-                                        f"Inserted selections num: {selections_num}, last timestamp: {last_ts} for user with telegram chat_id: {telegram_chat_id}")
+                                        f"Updated selections num to {selections_num}, last timestamp to {last_ts} for user with telegram chat_id: {telegram_chat_id}")
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
                                                                                        text=selection_text)

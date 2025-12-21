@@ -3,7 +3,7 @@ from pg.models import bothunter_leads_table
 
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 FOLLOWUP_DELAY = timedelta(hours=3)
 
@@ -19,8 +19,6 @@ def needs_followup(last_message) -> bool:
 
 
 async def process_followups():
-    # logger.info("AmoCRM follow-up polling started")
-
     deals = await amo_manager.get_deals_by_status_safe(status="processed by bot")
 
     for amo_id, contact_dict in deals.items():
@@ -52,6 +50,27 @@ async def process_followups():
 
                 await telegram_manager.send_message(chat_id=telegram_chat_id, text=TELEGRAM_PRICE_FOLLOWUP_MESSAGE)
                 logger.info(f"Follow-up sent to lead {amo_id}")
+                async with async_session() as session:
+                    async with session.begin():
+                        stmt = (
+                            update(bothunter_leads_table)
+                            .where(
+                                bothunter_leads_table.c.contact_id == int(contact_id)
+                            )
+                            .values(
+                                price_followup_sent=True
+                            )
+                            .returning(
+                                bothunter_leads_table.c.price_followup_sent
+                            )
+                        )
+                        result = await session.execute(stmt)
+                        price_followup_sent = result.scalar_one()
+                        if price_followup_sent is None:
+                            logger.warning(f"No lead found for contact_id={contact_id} and so price_followup_sent wasn't set to True")
+                            continue
+                        logger.info(
+                            f"Updated price_followup_sent to {price_followup_sent} for user with telegram chat_id: {telegram_chat_id}")
                 import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
                                                                            text=TELEGRAM_PRICE_FOLLOWUP_MESSAGE)
                 logger.info(f"Imported outgoing message with price followup: {import_message_response}")
