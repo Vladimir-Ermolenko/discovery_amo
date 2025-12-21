@@ -57,6 +57,7 @@ async def bothunter_webhook(request: Request, background_tasks: BackgroundTasks)
     # Always respond OK
     return response
 
+# endpoint to get messages from manager to lead via AMOcrm UI
 @router.post(f"/telegram_amo/{config.get("AMO_CHAT_SCOPE_ID")}")
 async def telegram_amo_webhook(request: Request, background_tasks: BackgroundTasks):
     response = PlainTextResponse("ok", status_code=200)

@@ -28,6 +28,7 @@ class AmoManager:
         }
 
     async def get_leads(self, pipeline_id: Optional[str] = None, status_id: Optional[str] = None):
+        # may add as many params as AMOcrm doc has when needed
         params = {}
         if pipeline_id:
             params["filter[statuses][0][pipeline_id]"] = pipeline_id
@@ -38,6 +39,14 @@ class AmoManager:
             urljoin(self.base_url, "leads"),
             headers=self.headers,
             params=params
+        )
+
+        return response
+
+    async def get_lead_info(self, lead_id: int):
+        response = await self.session_manager.get(
+            urljoin(self.base_url, f"leads/{lead_id}"),
+            headers=self.headers
         )
 
         return response
@@ -292,24 +301,31 @@ if __name__ == "__main__":
     from utils.session_manager import SessionManager
 
     config = ConfigReader(config_rel_path="api/core/config.yaml").get_config()
-    session_manager = SessionManager(config.get("WHATCRM_XCRM_TOKEN"))
+    session_manager = SessionManager()
 
     whatcrm_manager = WhatcrmManager(
         tg_key=config.get("WHATCRM_TG_KEY"),
         wa_key=config.get("WHATCRM_WA_KEY"),
         base_url=config.get("WHATCRM_BASE_URL"),
         webhook_url=config.get("WHATCRM_WEBHOOK_URL"),
-        session_manager=session_manager
+        session_manager=session_manager,
+        whatcrm_token=config.get("WHATCRM_XCRM_TOKEN")
     )
     amo_manager = AmoManager(
         base_url=config.get("AMO_BASE_URL"),
-        token=config.get("TOKEN_AMO_SERVICE"),
+        token=config.get("TOKEN_AMO_TELEGRAM"),
+        chat_base_url=config.get("AMO_CHAT_BASE_URL"),
+        scope_id=config.get("AMO_CHAT_SCOPE_ID"),
+        bot_id=config.get("AMO_CHAT_BOT_ID"),
+        chat_secret=config.get("AMO_CHAT_SECRET"),
         session_manager=session_manager
     )
 
     async def main():
         await whatcrm_manager.session_manager.init_session()
-        not_processed_ids = await amo_manager.get_not_processed_ids()
-        print(not_processed_ids)
+        # not_processed_ids = await amo_manager.get_not_processed_ids()
+        # print(not_processed_ids)
+        lead_info = await amo_manager.get_lead_info(38268741)
+        print(lead_info)
 
     asyncio.run(main())
