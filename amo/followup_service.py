@@ -34,6 +34,7 @@ async def process_followups():
         if lead:
             chat_id = str(lead["chat_id"])
             telegram_chat_id = lead["telegram_chat_id"]
+            telegram_user_id = lead["telegram_user_id"]
 
             try:
                 chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
@@ -73,7 +74,7 @@ async def process_followups():
                             f"Updated price_followup_sent to {price_followup_sent} for user with telegram chat_id: {telegram_chat_id}")
                 import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
                                                                            text=TELEGRAM_PRICE_FOLLOWUP_MESSAGE)
-                logger.info(f"Imported outgoing message with price followup: {import_message_response}")
+                logger.info(f"Imported outgoing message with price followup: {import_message_response}, telegram user id: {telegram_user_id}")
 
             except Exception as e:
                 logger.error(f"Follow-up failed for lead {amo_id}: {e}")

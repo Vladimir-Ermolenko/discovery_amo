@@ -126,7 +126,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 await telegram_manager.send_message(chat_id=telegram_chat_id, text=message)
                 import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
                                                                            text=message)
-                logger.info(f"Imported outgoing message: {import_message_response}")
+                logger.info(
+                    f"Imported first confirming outgoing message: {import_message_response}, telegram user id: {telegram_user_id}")
 
     # we have more than one payload only if it is batch of new_message events
     else:
@@ -146,7 +147,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
             for payload in payloads:
                 message_content = payload.get("text")
                 import_message_response = await amo_manager.import_message(message_type="incoming", chat_id=chat_id, text=message_content)
-                logger.info(f"Imported incoming message: {import_message_response}")
+                logger.info(
+                    f"Imported incoming message: {import_message_response}, message text: {message_content}, telegram user id: {telegram_user_id}")
 
             if telegram_user_name in amo_deal_ids or phone_number in amo_deal_ids or telegram_user_id in amo_deal_ids:
                 amo_id = ""
@@ -210,7 +212,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                    chat_id=chat_id,
                                                                                    text=TELEGRAM_ERROR_MESSAGE)
-                        logger.info(f"Imported outgoing error message: {import_message_response}")
+                        logger.warning(
+                            f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
                         return
                     except json.decoder.JSONDecodeError as e:
                         logger.error(
@@ -221,7 +224,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                    chat_id=chat_id,
                                                                                    text=TELEGRAM_ERROR_MESSAGE)
-                        logger.info(f"Imported outgoing error message: {import_message_response}")
+                        logger.warning(
+                            f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
                         return
                     except Exception as e:
                         logger.error(f"Got an unexpected error from OpenAI: {e}")
@@ -230,7 +234,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                    chat_id=chat_id,
                                                                                    text=TELEGRAM_ERROR_MESSAGE)
-                        logger.info(f"Imported outgoing error message: {import_message_response}")
+                        logger.warning(
+                            f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
                         return
 
                     answer = cgpt_response.get("next_message")
@@ -266,7 +271,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                            chat_id=chat_id,
                                                                                            text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE)
-                                logger.info(f"Imported outgoing message with limit exceeded: {import_message_response}")
+                                logger.warning(
+                                    f"Imported outgoing message with limit exceeded: {import_message_response}, telegram user id: {telegram_user_id}")
                                 return
 
                         if answer.lower().find("следующим сообщением") != -1:
@@ -278,7 +284,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                    chat_id=chat_id,
                                                                                    text=answer)
-                        logger.info(f"Imported outgoing preselection message: {import_message_response}")
+                        logger.info(
+                            f"Imported outgoing preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
 
                         try:
                             logger.info(
@@ -298,7 +305,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                            chat_id=chat_id,
                                                                                            text=TELEGRAM_EMPTY_SELECTION_MESSAGE)
-                                logger.info(f"Imported outgoing empty selection message: {import_message_response}")
+                                logger.warning(
+                                    f"Imported outgoing empty selection message: {import_message_response}, telegram user id: {telegram_user_id}")
                                 return
 
                             selection_text = selection_dict.get("selection")
@@ -327,7 +335,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
                                                                                        text=selection_text)
-                            logger.info(f"Imported outgoing message with selection: {import_message_response}")
+                            logger.info(
+                                f"Imported outgoing message with selection: {import_message_response}, telegram user id: {telegram_user_id}")
                             if amo_id in not_processed_ids_dict.keys():
                                 await amo_manager.move_deal(lead_id=amo_id, status_id_to_move=74461338)
                                 logger.info(f"Moved lead: {amo_id} to processed by bot")
@@ -345,7 +354,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
                                                                                        text=reminder)
-                            logger.info(f"Imported outgoing message with reminder: {import_message_response}")
+                            logger.info(
+                                f"Imported outgoing message with reminder: {import_message_response}, telegram user id: {telegram_user_id}")
 
                         except ClientResponseError:
                             logger.error("HTTP error while calling discovery", exc_info=True)
@@ -354,7 +364,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
                                                                                        text=TELEGRAM_ERROR_MESSAGE)
-                            logger.info(f"Imported outgoing error message: {import_message_response}")
+                            logger.warning(
+                                f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
 
                         except asyncio.TimeoutError:
                             logger.error("Discovery request timeout", exc_info=True)
@@ -363,7 +374,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
                                                                                        text=TELEGRAM_ERROR_MESSAGE)
-                            logger.info(f"Imported outgoing error message: {import_message_response}")
+                            logger.warning(
+                                f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
 
                         except RuntimeError as e:
                             logger.error(f"Caught RuntimeError: {e}")
@@ -372,7 +384,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
                                                                                        text=TELEGRAM_ERROR_MESSAGE)
-                            logger.info(f"Imported outgoing error message: {import_message_response}")
+                            logger.warning(
+                                f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
 
                         except Exception as e:
                             logger.error(f"Unexpected error when calling discovery: {e}", exc_info=True)
@@ -381,13 +394,15 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
                                                                                        text=TELEGRAM_ERROR_MESSAGE)
-                            logger.info(f"Imported outgoing error message: {import_message_response}")
+                            logger.warning(
+                                f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
                     else:
                         await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
                         import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                    chat_id=chat_id,
                                                                                    text=answer)
-                        logger.info(f"Imported outgoing message: {import_message_response}")
+                        logger.warning(
+                            f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
 
         else:
             logger.error(f"Got a new_message event from BotHunter lead who we don't have in DB: {telegram_chat_id}")
