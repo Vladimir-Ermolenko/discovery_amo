@@ -58,5 +58,3 @@ async def process_followups():
 
             except Exception as e:
                 logger.error(f"Follow-up failed for lead {amo_id}: {e}")
-
-    # logger.info("AmoCRM follow-up polling finished")

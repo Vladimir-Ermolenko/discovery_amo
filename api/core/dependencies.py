@@ -1,3 +1,5 @@
+import logging
+
 from utils.config_reader import ConfigReader
 from utils.logging_configurator import LoggingConfigurator
 from utils.session_manager import SessionManager
@@ -10,7 +12,10 @@ from telegram.telegram_manager import TelegramManager
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 
 config = ConfigReader(config_rel_path="api/core/config.yaml").get_config()
+
 logger = LoggingConfigurator.get_logger(log_rel_path=config.get("LOG_REL_PATH"), log_file_name="info.log")
+logging.getLogger("apscheduler").setLevel(logging.WARNING)
+
 session_manager = SessionManager()
 
 whatcrm_manager = WhatcrmManager(
