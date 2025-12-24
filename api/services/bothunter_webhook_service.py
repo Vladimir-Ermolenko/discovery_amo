@@ -114,7 +114,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 # we may not get some params here if there was no such info in notes. We need to ask directly if so
                 params = await whatcrm_manager.session_manager.post(
                     "https://discovery-amo.ru/get_params",
-                    json={"chat_id": telegram_chat_id, "text": notes},
+                    json={"text": notes},
                     timeout=ClientTimeout(total=30)
                 )
                 logger.info(
@@ -296,7 +296,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
 
                             selection_dict = await whatcrm_manager.session_manager.post(
                                 "https://discovery-amo.ru/build_selection",
-                                json={"chat_id": chat_id, "text": messages_history_for_selection},
+                                json={"text": messages_history_for_selection},
                                 timeout=ClientTimeout(total=180)
                             )
 

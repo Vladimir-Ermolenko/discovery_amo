@@ -25,11 +25,11 @@ async def process_webhook_amo(payload: dict):
 
         lead_info = await amo_manager.get_lead_info(amo_id)
         # move lead to "Working with" if not there already
-        if lead_info.get("status_id") != "74710254":
+        if lead_info.get("status_id") in ("74461334", "74461338"):
             await amo_manager.move_deal(lead_id=amo_id, status_id_to_move=74710254)
             logger.info(f"Moved lead: {amo_id} to \"in progress\".")
         else:
-            logger.info(f"Lead: {amo_id} already in \"in progress\".")
+            logger.info(f"Lead: {amo_id} not in \"not processed\" or \"processed by bot\" so it wasn't moved.")
     else:
         logger.error(f"Couldn't send message from AMO UI: {message_text} to user with chat_id: {amo_chat_id} because we don't have his amo_chat_id in DB")
 
