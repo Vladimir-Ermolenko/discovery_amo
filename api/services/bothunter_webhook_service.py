@@ -403,8 +403,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                    chat_id=chat_id,
                                                                                    text=answer)
-                        logger.warning(
-                            f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
+                        logger.info(
+                            f"Imported outgoing message: {import_message_response}, message text: {answer}, telegram user id: {telegram_user_id}")
 
         else:
             logger.error(f"Got a new_message event from BotHunter lead who we don't have in DB: {telegram_chat_id}")
