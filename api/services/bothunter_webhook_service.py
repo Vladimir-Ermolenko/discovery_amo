@@ -159,6 +159,43 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             "telegram_user_id") == telegram_user_id:
                         amo_id = key
                 if amo_id:
+                    if selections_num >= 3:
+                        now = datetime.now(timezone.utc)
+                        if selection_last_timestamp is not None and selection_last_timestamp - timedelta(
+                                hours=24) > now:
+                            logger.info(
+                                f"Third selection for user with telegram_chat_id {telegram_chat_id} was sent more than 24 hours ago")
+                            async with async_session() as session:
+                                async with session.begin():
+                                    stmt = (
+                                        update(bothunter_leads_table)
+                                        .where(
+                                            bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)
+                                        )
+                                        .values(
+                                            selections_num=0,
+                                            selection_last_timestamp=None
+                                        )
+                                        .returning(
+                                            bothunter_leads_table.c.selections_num,
+                                            bothunter_leads_table.c.selection_last_timestamp
+                                        )
+                                    )
+
+                                    result = await session.execute(stmt)
+                                    selections_num, last_ts = result.one()
+                                    logger.info(
+                                        f"Cleared selections counter (current value: {selections_num}), and last timestamp (current value: {last_ts}) for user with telegram chat_id: {telegram_chat_id}")
+                        else:
+                            await telegram_manager.send_message(chat_id=telegram_chat_id,
+                                                                text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE)
+                            import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                       chat_id=chat_id,
+                                                                                       text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE)
+                            logger.warning(
+                                f"Imported outgoing message with limit exceeded: {import_message_response}, telegram user id: {telegram_user_id}")
+                            return
+
                     chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
                     chat_history_sorted = sorted(chat_history_response["messages"],
                                                  key=lambda x: x["timestamp"])
@@ -243,40 +280,6 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     answer = cgpt_response.get("next_message")
                     confirmed = int(cgpt_response.get("confirmed"))
                     if confirmed:
-                        if selections_num >= 3:
-                            now = datetime.now(timezone.utc)
-                            if selection_last_timestamp is not None and selection_last_timestamp - timedelta(hours=24) > now:
-                                logger.info(
-                                    f"Third selection for user with telegram_chat_id {telegram_chat_id} was sent more than 24 hours ago")
-                                async with async_session() as session:
-                                    async with session.begin():
-                                        stmt = (
-                                            update(bothunter_leads_table)
-                                            .where(
-                                                bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)
-                                            )
-                                            .values(
-                                                selections_num=0,
-                                                selection_last_timestamp=None
-                                            )
-                                            .returning(
-                                                bothunter_leads_table.c.selections_num,
-                                                bothunter_leads_table.c.selection_last_timestamp
-                                            )
-                                        )
-
-                                        result = await session.execute(stmt)
-                                        selections_num, last_ts = result.one()
-                                        logger.info(f"Cleared selections counter (current value: {selections_num}), and last timestamp (current value: {last_ts}) for user with telegram chat_id: {telegram_chat_id}")
-                            else:
-                                await telegram_manager.send_message(chat_id=telegram_chat_id, text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE)
-                                import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                           chat_id=chat_id,
-                                                                                           text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE)
-                                logger.warning(
-                                    f"Imported outgoing message with limit exceeded: {import_message_response}, telegram user id: {telegram_user_id}")
-                                return
-
                         if answer.lower().find("следующим сообщением") != -1:
                             if selections_num == 0:
                                 answer = TELEGRAM_PRESELECTION_MESSAGE_1
