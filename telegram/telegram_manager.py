@@ -53,10 +53,12 @@ class TelegramManager:
             message_starts = ["Готово!", "Всё собрала!", "Всё получилось!"]
             message = message_starts[random.randint(0, len(message_starts) - 1)] + "\nНапомню, меня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.\n\nДавайте убедимся, что я все записала верно, чтобы мы точно подобрали то, что вам нужно."
 
+            message += "\nВас интересует тур:"
+
             if country:
-                message += f"\nВас интересует тур:\n– в страну {country}"
+                message += f"\n– в страну {country},"
             if departure:
-                message += f" из города {departure},"
+                message += f"\n- из города {departure},"
 
             if date_from and date_to:
                 if date_from == date_to:
@@ -87,31 +89,28 @@ class TelegramManager:
                 else:
                     message += f"\n– на {adults} человек."
 
-            if list(necessary_params_dict.values()).count(None) == 0 and country != 0:
+            if list(necessary_params_dict.values()).count(None) == 0:
                 message += "\n\nЕсли я где-то ошиблась, пожалуйста, поправьте.\nЕсли всё корректно, то напишите об этом, пожалуйста, и я сформирую вам подборку туров."
             else:
                 message += "\n\nК сожалению, не смогла разобрать "
-                if country == 0:
-                    message += "в какую страну хотели бы полететь. Подскажите, пожалуйста, куда ищем тур?"
-                else:
-                    for param_name, param_value in necessary_params_dict.items():
-                        if param_value is None:
-                            if param_name == "country":
-                                message += "в какую страну хотели бы полететь. Подскажите, пожалуйста, куда ищем тур?"
-                            elif param_name == "departure":
-                                message += "из какого города хотели бы вылетать. Подскажите, пожалуйста, откуда смотрим вылет?"
-                            elif param_name == "date_from":
-                                message += "с какой даты ищем туры. Подскажите, пожалуйста, минимальную удобную дату вылета?"
-                            elif param_name == "date_to":
-                                message += "по какую дату ищем туры. Подскажите, пожалуйста, максимальную удобную дату вылета?"
-                            elif param_name == "nights_from":
-                                message += "на сколько дней хотели бы полететь. Подскажите, пожалуйста, какое минимальное количество дней рассматриваете?"
-                            elif param_name == "nights_to":
-                                message += "на сколько дней хотели бы полететь. Подскажите, пожалуйста, какое максимальное количество дней рассматриваете?"
-                            elif param_name == "adults":
-                                message += "сколько человек полетит. Подскажите, пожалуйста, на сколько человек ищем тур?"
+                for param_name, param_value in necessary_params_dict.items():
+                    if param_value is None:
+                        if param_name == "country":
+                            message += "в какую страну хотели бы полететь. Подскажите, пожалуйста, куда ищем тур?"
+                        elif param_name == "departure":
+                            message += "из какого города хотели бы вылетать. Подскажите, пожалуйста, откуда смотрим вылет?"
+                        elif param_name == "date_from":
+                            message += "с какой даты ищем туры. Подскажите, пожалуйста, минимальную удобную дату вылета?"
+                        elif param_name == "date_to":
+                            message += "по какую дату ищем туры. Подскажите, пожалуйста, максимальную удобную дату вылета?"
+                        elif param_name == "nights_from":
+                            message += "на сколько дней хотели бы полететь. Подскажите, пожалуйста, какое минимальное количество дней рассматриваете?"
+                        elif param_name == "nights_to":
+                            message += "на сколько дней хотели бы полететь. Подскажите, пожалуйста, какое максимальное количество дней рассматриваете?"
+                        elif param_name == "adults":
+                            message += "сколько человек полетит. Подскажите, пожалуйста, на сколько человек ищем тур?"
 
-                            break
+                        break
 
 
             message += "\n\nТакже, напишите, пожалуйста, как могу к Вам обращаться? Не высветилось имя("
