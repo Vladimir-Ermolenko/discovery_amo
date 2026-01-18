@@ -12,7 +12,7 @@ from api.core.dependencies import (amo_manager, logger, whatcrm_manager, async_s
                                    TELEGRAM_ERROR_MESSAGE, TELEGRAM_PRESELECTION_MESSAGE_1, TELEGRAM_PRESELECTION_MESSAGE_2,
                                    TELEGRAM_POSTSELECTION_MESSAGE_1, TELEGRAM_POSTSELECTION_MESSAGE_2,
                                    TELEGRAM_LIMIT_EXCEEDED_MESSAGE, TELEGRAM_EMPTY_SELECTION_MESSAGE,
-                                   TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
+                                   TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE, TELEGRAM_INVALID_DEPARTURE_MESSAGE)
 
 # chatgpt_manager is needed only for "new_message" events
 async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
@@ -300,14 +300,27 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
                             )
 
-                            selection_dict = await whatcrm_manager.session_manager.post(
+                            response_json = await whatcrm_manager.session_manager.post(
                                 "https://discovery-amo.ru/build_selection",
                                 json={"text": messages_history_for_selection},
                                 timeout=ClientTimeout(total=180)
                             )
+                            selection_text = response_json.get("selection")
 
-                            if not selection_dict:
-                                logger.error("Got empty selection response")
+                            if not selection_text:
+                                empty_reason = response_json.get("reason")
+                                if empty_reason == "NO_TOURS_FROM_DEPARTURE":
+                                    logger.warning("No tours from provided departure")
+                                    await telegram_manager.send_message(chat_id=telegram_chat_id,
+                                                                        text=TELEGRAM_INVALID_DEPARTURE_MESSAGE)
+                                    import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                               chat_id=chat_id,
+                                                                                               text=TELEGRAM_INVALID_DEPARTURE_MESSAGE)
+                                    logger.warning(
+                                        f"Imported outgoing empty selection message: {import_message_response}, telegram user id: {telegram_user_id}")
+                                    return
+                                # if empty reason = NO_TOURS_FOUND or if there is no reason in response
+                                logger.warning("Got empty selection response")
                                 await telegram_manager.send_message(chat_id=telegram_chat_id,
                                                                     text=TELEGRAM_EMPTY_SELECTION_MESSAGE)
                                 import_message_response = await amo_manager.import_message(message_type="outgoing",
@@ -317,7 +330,6 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                     f"Imported outgoing empty selection message: {import_message_response}, telegram user id: {telegram_user_id}")
                                 return
 
-                            selection_text = selection_dict.get("selection")
                             await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection_text)
                             async with async_session() as session:
                                 async with session.begin():
