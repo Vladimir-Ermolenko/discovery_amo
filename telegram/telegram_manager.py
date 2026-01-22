@@ -27,6 +27,7 @@ class TelegramManager:
     @staticmethod
     def construct_greeting_message(params):
         country = params.get("country")
+        regions = params.get("regions")
         departure = params.get("departure")
         date_from = params.get("date_from")
         date_to = params.get("date_to")
@@ -56,7 +57,9 @@ class TelegramManager:
             message += "\nВас интересует тур:"
 
             if country:
-                message += f"\n– в страну {country},"
+                message += f"\n– в {country},"
+                if regions:
+                    message += f", {regions},"
             if departure:
                 message += f"\n- из города {departure},"
 
