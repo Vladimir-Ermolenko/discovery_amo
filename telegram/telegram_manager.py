@@ -41,7 +41,7 @@ class TelegramManager:
             adults = int(adults)
 
         necessary_params_dict = {
-            "county": country,
+            "country": country,
             "departure": departure,
             "date_from": date_from,
             "date_to": date_to,
