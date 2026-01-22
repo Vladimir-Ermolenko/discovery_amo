@@ -57,9 +57,9 @@ class TelegramManager:
             message += "\nВас интересует тур:"
 
             if country:
-                message += f"\n– в {country},"
+                message += f"\n– в страну {country},"
                 if regions:
-                    message += f", {regions},"
+                    message += f" {regions},"
             if departure:
                 message += f"\n- из города {departure},"
 
