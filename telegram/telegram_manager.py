@@ -61,7 +61,7 @@ class TelegramManager:
                 if regions:
                     message += f" {regions},"
             if departure:
-                message += f"\n- из города {departure},"
+                message += f"\n– из города {departure},"
 
             if date_from and date_to:
                 if date_from == date_to:
