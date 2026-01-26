@@ -25,7 +25,7 @@ async def process_webhook_amo(payload: dict):
 
         lead_info = await amo_manager.get_lead_info(amo_id)
         # move lead to "Working with" if not there already
-        if lead_info.get("status_id") in ("74461334", "74461338"):
+        if lead_info.get("status_id") in (74461334, 74461338):
             await amo_manager.move_deal(lead_id=amo_id, status_id_to_move=74710254)
             logger.info(f"Moved lead: {amo_id} to \"in progress\".")
         else:
