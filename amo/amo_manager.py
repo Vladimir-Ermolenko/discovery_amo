@@ -144,6 +144,23 @@ class AmoManager:
 
         return response
 
+    async def create_note(self, entity_type, entity_id, note):
+        body = [
+            {
+                "note_type": "common",
+                "params": {
+                    "text": note
+                }
+            }
+        ]
+        response = await self.session_manager.post(
+            urljoin(self.base_url, f"{entity_type}/{entity_id}/notes"),
+            headers=self.headers,
+            data=json.dumps(body)
+        )
+
+        return response
+
     async def move_deal(self, lead_id, status_id_to_move):
         body = {
             "status_id": status_id_to_move
@@ -323,9 +340,8 @@ if __name__ == "__main__":
 
     async def main():
         await whatcrm_manager.session_manager.init_session()
-        # not_processed_ids = await amo_manager.get_not_processed_ids()
-        # print(not_processed_ids)
-        lead_info = await amo_manager.get_lead_info(38268741)
-        print(lead_info)
+
+        note_result = await amo_manager.create_note("leads", 38897346, "123")
+        print(note_result)
 
     asyncio.run(main())

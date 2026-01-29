@@ -2,6 +2,7 @@ import json
 import asyncio
 from datetime import datetime, timedelta, timezone
 
+from aiogram.exceptions import TelegramForbiddenError
 from aiohttp import ClientTimeout
 from aiohttp.client_exceptions import ClientResponseError
 
@@ -46,9 +47,6 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
         return
     except RuntimeError as e:
         logger.error(f"Failed to fetch ids by status after maximum retries: {e}")
-        return
-    except Exception as e:
-        logger.exception(f"Unexpected error: {e}")
         return
 
     # check whether we got quiz info from bothunter or a message after that
@@ -125,11 +123,20 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
 
                 logger.info(f"Message to send: {message}")
 
-                await telegram_manager.send_message(chat_id=telegram_chat_id, text=message)
-                import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
+                try:
+                    await telegram_manager.send_message(chat_id=telegram_chat_id, text=message)
+                    import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
                                                                            text=message)
-                logger.info(
-                    f"Imported first confirming outgoing message: {import_message_response}, telegram user id: {telegram_user_id}")
+                    logger.info(
+                        f"Imported first confirming outgoing message: {import_message_response}, telegram user id: {telegram_user_id}")
+                except TelegramForbiddenError as e:
+                    logger.error(
+                        f"Bot blocked by lead with telegram user id: {telegram_user_id}, unable to send message: {e}.")
+                    await amo_manager.create_note(
+                        entity_type="leads",
+                        entity_id=amo_id,
+                        note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                    )
 
     # we have more than one payload only if it is batch of new_message events
     else:
@@ -187,14 +194,25 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                     logger.info(
                                         f"Cleared selections counter (current value: {selections_num}), and last timestamp (current value: {last_ts}) for user with telegram chat_id: {telegram_chat_id}")
                         else:
-                            await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE)
-                            import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                       chat_id=chat_id,
-                                                                                       text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE)
-                            logger.warning(
-                                f"Imported outgoing message with limit exceeded: {import_message_response}, telegram user id: {telegram_user_id}")
-                            return
+                            logger.info(f"Trying to send limit exceeded message to lead with telegram user id: {telegram_user_id}")
+                            try:
+                                await telegram_manager.send_message(chat_id=telegram_chat_id,
+                                                                    text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE)
+                                import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                           chat_id=chat_id,
+                                                                                           text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE)
+                                logger.info(
+                                    f"Imported outgoing message with limit exceeded: {import_message_response}, telegram user id: {telegram_user_id}")
+                                return
+                            except TelegramForbiddenError as e:
+                                logger.error(
+                                    f"Bot blocked by lead with telegram user id: {telegram_user_id}, unable to send message: {e}.")
+                                await amo_manager.create_note(
+                                    entity_type="leads",
+                                    entity_id=amo_id,
+                                    note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                                )
+                                return
 
                     chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
                     chat_history_sorted = sorted(chat_history_response["messages"],
@@ -245,40 +263,27 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
                         logger.info(f"Preprocessed ChatGPT response: {cgpt_response_processed}")
                         cgpt_response = json.loads(cgpt_response_processed)
-                    except KeyError as e:
-                        logger.error(
-                            f"Got an unexpected response from OpenAI. Error: {e}"
-                        )
-                        await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                            text=TELEGRAM_ERROR_MESSAGE)
-                        import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                   chat_id=chat_id,
-                                                                                   text=TELEGRAM_ERROR_MESSAGE)
-                        logger.warning(
-                            f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
-                        return
-                    except json.decoder.JSONDecodeError as e:
-                        logger.error(
-                            f"Got a Non-JSON response from OpenAI. Error: {e}"
-                        )
-                        await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                            text=TELEGRAM_ERROR_MESSAGE)
-                        import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                   chat_id=chat_id,
-                                                                                   text=TELEGRAM_ERROR_MESSAGE)
-                        logger.warning(
-                            f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
-                        return
-                    except Exception as e:
-                        logger.error(f"Got an unexpected error from OpenAI: {e}")
-                        await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                            text=TELEGRAM_ERROR_MESSAGE)
-                        import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                   chat_id=chat_id,
-                                                                                   text=TELEGRAM_ERROR_MESSAGE)
-                        logger.warning(
-                            f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
-                        return
+                    except (KeyError, json.decoder.JSONDecodeError) as e:
+                        logger.error(f"Got an unexpected response or error from OpenAI: {e}")
+
+                        try:
+                            await telegram_manager.send_message(chat_id=telegram_chat_id,
+                                                                text=TELEGRAM_ERROR_MESSAGE)
+                            import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                       chat_id=chat_id,
+                                                                                       text=TELEGRAM_ERROR_MESSAGE)
+                            logger.warning(
+                                f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
+                            return
+                        except TelegramForbiddenError as e:
+                            logger.error(
+                                f"Bot blocked by lead with telegram user id: {telegram_user_id}, unable to send message: {e}.")
+                            await amo_manager.create_note(
+                                entity_type="leads",
+                                entity_id=amo_id,
+                                note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                            )
+                            return
 
                     answer = cgpt_response.get("next_message")
                     confirmed = int(cgpt_response.get("confirmed"))
@@ -288,12 +293,22 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 answer = TELEGRAM_PRESELECTION_MESSAGE_1
                             else:
                                 answer = TELEGRAM_PRESELECTION_MESSAGE_2
-                        await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
-                        import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                   chat_id=chat_id,
-                                                                                   text=answer)
-                        logger.info(
-                            f"Imported outgoing preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
+                        try:
+                            await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
+                            import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                       chat_id=chat_id,
+                                                                                       text=answer)
+                            logger.info(
+                                f"Imported outgoing preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
+                        except TelegramForbiddenError as e:
+                            logger.error(
+                                f"Bot blocked by lead with telegram user id: {telegram_user_id}, unable to send message: {e}.")
+                            await amo_manager.create_note(
+                                entity_type="leads",
+                                entity_id=amo_id,
+                                note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                            )
+                            return
 
                         try:
                             logger.info(
@@ -310,27 +325,44 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             if not selection_text:
                                 empty_reason = response_json.get("reason")
                                 if empty_reason == "NO_TOURS_FROM_DEPARTURE":
+                                    message_to_send = TELEGRAM_INVALID_DEPARTURE_MESSAGE
                                     logger.warning("No tours from provided departure")
+                                # if empty reason = NO_TOURS_FOUND or if there is no reason in response
+                                else:
+                                    message_to_send = TELEGRAM_EMPTY_SELECTION_MESSAGE
+                                    logger.warning("Got empty selection response")
+
+                                try:
                                     await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                        text=TELEGRAM_INVALID_DEPARTURE_MESSAGE)
+                                                                        text=message_to_send)
                                     import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                                chat_id=chat_id,
-                                                                                               text=TELEGRAM_INVALID_DEPARTURE_MESSAGE)
+                                                                                               text=message_to_send)
                                     logger.warning(
                                         f"Imported outgoing empty selection message: {import_message_response}, telegram user id: {telegram_user_id}")
                                     return
-                                # if empty reason = NO_TOURS_FOUND or if there is no reason in response
-                                logger.warning("Got empty selection response")
-                                await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                    text=TELEGRAM_EMPTY_SELECTION_MESSAGE)
-                                import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                           chat_id=chat_id,
-                                                                                           text=TELEGRAM_EMPTY_SELECTION_MESSAGE)
-                                logger.warning(
-                                    f"Imported outgoing empty selection message: {import_message_response}, telegram user id: {telegram_user_id}")
+                                except TelegramForbiddenError as e:
+                                    logger.error(
+                                        f"Bot blocked by lead with telegram user id: {telegram_user_id}, unable to send message: {e}.")
+                                    await amo_manager.create_note(
+                                        entity_type="leads",
+                                        entity_id=amo_id,
+                                        note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                                    )
+                                    return
+
+                            try:
+                                await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection_text)
+                            except TelegramForbiddenError as e:
+                                logger.error(
+                                    f"Bot blocked by lead with telegram user id: {telegram_user_id}, unable to send message: {e}.")
+                                await amo_manager.create_note(
+                                    entity_type="leads",
+                                    entity_id=amo_id,
+                                    note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                                )
                                 return
 
-                            await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection_text)
                             async with async_session() as session:
                                 async with session.begin():
                                     stmt = (
@@ -370,59 +402,66 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 reminder = TELEGRAM_POSTSELECTION_MESSAGE_1
                             else:
                                 reminder = TELEGRAM_POSTSELECTION_MESSAGE_2
-                            await telegram_manager.send_message(chat_id=telegram_chat_id, text=reminder)
-                            import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                       chat_id=chat_id,
-                                                                                       text=reminder)
-                            logger.info(
-                                f"Imported outgoing message with reminder: {import_message_response}, telegram user id: {telegram_user_id}")
+                            try:
+                                await telegram_manager.send_message(chat_id=telegram_chat_id, text=reminder)
+                                import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                           chat_id=chat_id,
+                                                                                           text=reminder)
+                                logger.info(
+                                    f"Imported outgoing message with reminder: {import_message_response}, telegram user id: {telegram_user_id}")
+                            except TelegramForbiddenError as e:
+                                logger.error(
+                                    f"Bot blocked by lead with telegram user id: {telegram_user_id}, unable to send message: {e}.")
+                                await amo_manager.create_note(
+                                    entity_type="leads",
+                                    entity_id=amo_id,
+                                    note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                                )
+                                return
 
-                        except ClientResponseError:
-                            logger.error("HTTP error while calling discovery", exc_info=True)
-                            await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
-                            import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                       chat_id=chat_id,
-                                                                                       text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
-                            logger.warning(
-                                f"Imported outgoing error after preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
+                        except (ClientResponseError, asyncio.TimeoutError, RuntimeError) as e:
+                            if isinstance(e, ClientResponseError):
+                                logger.error("HTTP error while calling discovery", exc_info=True)
+                            elif isinstance(e, asyncio.TimeoutError):
+                                logger.error("Discovery request timeout", exc_info=True)
+                            elif isinstance(e, RuntimeError):
+                                logger.error(f"Caught RuntimeError: {e}")
 
-                        except asyncio.TimeoutError:
-                            logger.error("Discovery request timeout", exc_info=True)
-                            await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
-                            import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                       chat_id=chat_id,
-                                                                                       text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
-                            logger.warning(
-                                f"Imported outgoing error after preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
+                            try:
+                                await telegram_manager.send_message(chat_id=telegram_chat_id,
+                                                                    text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
+                                import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                           chat_id=chat_id,
+                                                                                           text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
+                                logger.warning(
+                                    f"Imported outgoing error after preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
+                            except TelegramForbiddenError as e:
+                                logger.error(
+                                    f"Bot blocked by lead with telegram user id: {telegram_user_id}, unable to send message: {e}.")
+                                await amo_manager.create_note(
+                                    entity_type="leads",
+                                    entity_id=amo_id,
+                                    note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                                )
+                                return
 
-                        except RuntimeError as e:
-                            logger.error(f"Caught RuntimeError: {e}")
-                            await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
-                            import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                       chat_id=chat_id,
-                                                                                       text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
-                            logger.warning(
-                                f"Imported outgoing error after preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
-
-                        except Exception as e:
-                            logger.error(f"Unexpected error when calling discovery: {e}", exc_info=True)
-                            await telegram_manager.send_message(chat_id=telegram_chat_id,
-                                                                text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
-                            import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                       chat_id=chat_id,
-                                                                                       text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
-                            logger.warning(
-                                f"Imported outgoing error after preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
                     else:
-                        await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
-                        import_message_response = await amo_manager.import_message(message_type="outgoing",
-                                                                                   chat_id=chat_id,
-                                                                                   text=answer)
-                        logger.info(
-                            f"Imported outgoing message: {import_message_response}, message text: {answer}, telegram user id: {telegram_user_id}")
+                        try:
+                            await telegram_manager.send_message(chat_id=telegram_chat_id, text=answer)
+                            import_message_response = await amo_manager.import_message(message_type="outgoing",
+                                                                                       chat_id=chat_id,
+                                                                                       text=answer)
+                            logger.info(
+                                f"Imported outgoing message: {import_message_response}, message text: {answer}, telegram user id: {telegram_user_id}")
+                        except TelegramForbiddenError as e:
+                            logger.error(
+                                f"Bot blocked by lead with telegram user id: {telegram_user_id}, unable to send message: {e}.")
+                            await amo_manager.create_note(
+                                entity_type="leads",
+                                entity_id=amo_id,
+                                note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                            )
+                            return
 
         else:
             logger.error(f"Got a new_message event from BotHunter lead who we don't have in DB: {telegram_chat_id}")
