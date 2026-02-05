@@ -78,3 +78,8 @@ async def process_followups():
 
             except Exception as e:
                 logger.error(f"Follow-up failed for lead {amo_id}: {e}")
+                await amo_manager.create_note(
+                    entity_type="leads",
+                    entity_id=amo_id,
+                    note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                )
