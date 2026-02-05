@@ -65,9 +65,9 @@ class TelegramManager:
 
             if date_from and date_to:
                 if date_from == date_to:
-                    message += f"\n– начиная с {date_from},"
+                    message += f"\n– вылет начиная с {date_from},"
                 else:
-                    message += f"\n– в промежутке с {date_from} до {date_to},"
+                    message += f"\n– вылет в промежутке с {date_from} до {date_to},"
 
             if nights_from and nights_to:
                 if nights_from == 10 and nights_to == 10:
