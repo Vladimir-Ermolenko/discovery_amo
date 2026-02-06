@@ -6,7 +6,7 @@ import uuid
 import time
 from datetime import datetime, timezone
 from email.utils import format_datetime
-from typing import Optional, Literal
+from typing import Optional, Literal, Union
 from urllib.parse import urljoin
 from aiohttp.client_exceptions import ClientResponseError
 
@@ -253,6 +253,53 @@ class AmoManager:
         # response.raise_for_status()
         return response
 
+    async def change_delivery_status(self, message_id,
+                                     status: Literal["delivered", "read", "error"],
+                                     error_reason: Literal["blocked", "internal", "unknown"] = None):
+        status_codes = {
+            "delivered": 1,
+            "read": 2,
+            "error": -1,
+        }
+        error_codes = {
+            "blocked": 901,
+            "internal": 903,
+            "unknown": 905,
+        }
+
+        try:
+            status_code = status_codes[status]
+        except KeyError:
+            raise ValueError(f"Invalid status: {status}")
+
+        body: dict[str, Union[int, str]] = {"status_code": status_code}
+
+        if status == "error":
+            if error_reason:
+                try:
+                    error_code = error_codes[error_reason]
+                    body["error_code"] = error_code
+                except KeyError:
+                    raise ValueError(f"Invalid error_reason: {error_reason}")
+
+                if error_code == 905:
+                    body["error"] = "unknown error"
+            else:
+                raise ValueError("No error_reason provided.")
+
+        headers = self.prepare_headers(path=f"/v2/origin/custom/{self.scope_id}/{message_id}/delivery_status",
+                                       body=body, secret=self.chat_secret, method="POST")
+
+        response = await self.session_manager.post(
+            urljoin(self.chat_base_url, f"/v2/origin/custom/{self.scope_id}/{message_id}/delivery_status"),
+            headers=headers,
+            data=json.dumps(body, separators=(",", ":"))
+        )
+
+        # response.raise_for_status()
+        return response
+
+
     async def get_chat_history(self, chat_id):
         body = {
             "offset": 0,
@@ -341,7 +388,8 @@ if __name__ == "__main__":
     async def main():
         await whatcrm_manager.session_manager.init_session()
 
-        note_result = await amo_manager.create_note("leads", 38897346, "123")
-        print(note_result)
+        # note_result = await amo_manager.create_note("leads", 38897346, "123")
+        change_delivery_status = await amo_manager.change_delivery_status("6ac95660-24c1-4b1b-8028-a580ae19a3e9", "delivered")
+        print(change_delivery_status)
 
     asyncio.run(main())
