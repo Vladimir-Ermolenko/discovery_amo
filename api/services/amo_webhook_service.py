@@ -8,7 +8,7 @@ async def process_webhook_amo(payload: dict):
     message_text = payload.get("message").get("message").get("text")
     message_id = payload.get("message").get("message").get("id")
 
-    lead = postgresql_manager.select_amo_lead(bothunter_leads_table.c.chat_id == amo_chat_id)
+    lead = await postgresql_manager.select_amo_lead(bothunter_leads_table.c.chat_id == amo_chat_id)
     if lead:
         amo_id = lead["amo_lead_id"]
 
@@ -52,7 +52,7 @@ async def process_webhook_amo(payload: dict):
                     f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
             except RuntimeError as e:
                 logger.error(
-                    f"Couldn't update selection num and timestamp for telegram_chat_id={telegram_chat_id} in DB due to this error: {e}.")
+                    f"Couldn't update blocked value for telegram_chat_id={telegram_chat_id} in DB due to this error: {e}.")
 
         # we probably need to catch 404 Not Found here in case we don't have amo_id for this user
     else:

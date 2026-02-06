@@ -73,7 +73,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     chat_id = create_chat_response.get("id")
                     contact_id = amo_deal_ids_dict.get(amo_id).get("contact_id")
                     try:
-                        postgresql_manager.insert_amo_lead(
+                        await postgresql_manager.insert_amo_lead(
                             telegram_chat_id=int(telegram_chat_id),
                             telegram_user_name=telegram_user_name,
                             phone_number=phone_number,

@@ -7,7 +7,7 @@ from pg.models import bothunter_leads_table
 
 FOLLOWUP_DELAY = timedelta(hours=3)
 
-def needs_followup(last_message, telegram_chat_id) -> bool:
+async def needs_followup(last_message, telegram_chat_id) -> bool:
     if last_message.get("sender").get("id") != amo_manager.bot_id:
         return False
 
@@ -16,7 +16,7 @@ def needs_followup(last_message, telegram_chat_id) -> bool:
 
     last_message_date = datetime.fromtimestamp(last_message.get("timestamp"), tz=timezone.utc)
 
-    lead = postgresql_manager.select_amo_lead(bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id))
+    lead = await postgresql_manager.select_amo_lead(bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id))
     if lead:
         blocked = lead.get("blocked")
         if blocked:
@@ -30,7 +30,7 @@ async def process_followups():
 
     for amo_id, contact_dict in deals.items():
         contact_id = contact_dict.get("contact_id")
-        lead = postgresql_manager.select_amo_lead(bothunter_leads_table.c.contact_id == int(contact_id))
+        lead = await postgresql_manager.select_amo_lead(bothunter_leads_table.c.contact_id == int(contact_id))
 
         if lead:
             chat_id = str(lead["chat_id"])
@@ -44,7 +44,8 @@ async def process_followups():
                     key=lambda x: x["timestamp"]
                 )
 
-                if not needs_followup(last_message, telegram_chat_id):
+                needs_followup_flag = await needs_followup(last_message, telegram_chat_id)
+                if not needs_followup_flag:
                     continue
 
                 if lead["price_followup_sent"]:
@@ -60,7 +61,24 @@ async def process_followups():
                         entity_id=amo_id,
                         note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
                     )
-                    continue
+                    try:
+                        update_resulting_row = await postgresql_manager.update_amo_lead(
+                            condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
+                            update_values_dict={
+                                "blocked": True
+                            }
+                        )
+                        blocked = update_resulting_row.get("blocked")
+                        if not blocked:
+                            logger.warning(
+                                f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
+                        logger.info(
+                            f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
+                        continue
+                    except RuntimeError as e:
+                        logger.error(
+                            f"Couldn't update blocked value for telegram_chat_id={telegram_chat_id} in DB due to this error: {e}.")
+                        continue
 
                 logger.info(f"Follow-up sent to lead {amo_id}")
                 try:
