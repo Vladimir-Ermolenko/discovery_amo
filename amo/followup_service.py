@@ -101,6 +101,9 @@ async def process_followups():
 
                 import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
                                                                            text=TELEGRAM_PRICE_FOLLOWUP_MESSAGE)
+                message_id = import_message_response.get("new_message").get("msgid")
+                await amo_manager.change_delivery_status(message_id=message_id,
+                                                         status="delivered")
                 logger.info(f"Imported outgoing message with price followup: {import_message_response}, telegram user id: {telegram_user_id}")
             except Exception as e:
                 logger.error(f"Follow-up failed for lead {amo_id}: {e}. !!! Check and fix the exact error !!!")

@@ -114,6 +114,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     await telegram_manager.send_message(chat_id=telegram_chat_id, text=message)
                     import_message_response = await amo_manager.import_message(message_type="outgoing", chat_id=chat_id,
                                                                            text=message)
+                    message_id = import_message_response.get("new_message").get("msgid")
+                    await amo_manager.change_delivery_status(message_id=message_id,
+                                                             status="delivered")
                     logger.info(
                         f"Imported first confirming outgoing message: {import_message_response}, telegram user id: {telegram_user_id}")
                 except TelegramForbiddenError as e:
@@ -176,6 +179,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                            chat_id=chat_id,
                                                                                            text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE)
+                                message_id = import_message_response.get("new_message").get("msgid")
+                                await amo_manager.change_delivery_status(message_id=message_id,
+                                                                         status="delivered")
                                 logger.info(
                                     f"Imported outgoing message with limit exceeded: {import_message_response}, telegram user id: {telegram_user_id}")
                                 return
@@ -247,6 +253,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
                                                                                        text=TELEGRAM_ERROR_MESSAGE)
+                            message_id = import_message_response.get("new_message").get("msgid")
+                            await amo_manager.change_delivery_status(message_id=message_id,
+                                                                     status="delivered")
                             logger.warning(
                                 f"Imported outgoing error message: {import_message_response}, telegram user id: {telegram_user_id}")
                             return
@@ -273,6 +282,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
                                                                                        text=answer)
+                            message_id = import_message_response.get("new_message").get("msgid")
+                            await amo_manager.change_delivery_status(message_id=message_id,
+                                                                     status="delivered")
                             logger.info(
                                 f"Imported outgoing preselection message: {import_message_response}, telegram user id: {telegram_user_id}")
                         except TelegramForbiddenError as e:
@@ -313,6 +325,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                     import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                                chat_id=chat_id,
                                                                                                text=message_to_send)
+                                    message_id = import_message_response.get("new_message").get("msgid")
+                                    await amo_manager.change_delivery_status(message_id=message_id,
+                                                                             status="delivered")
                                     logger.warning(
                                         f"Imported outgoing empty selection message: {import_message_response}, telegram user id: {telegram_user_id}")
                                     return
@@ -358,6 +373,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
                                                                                        text=selection_text)
+                            message_id = import_message_response.get("new_message").get("msgid")
+                            await amo_manager.change_delivery_status(message_id=message_id,
+                                                                     status="delivered")
                             logger.info(
                                 f"Imported outgoing message with selection: {import_message_response}, telegram user id: {telegram_user_id}")
                             if amo_id in not_processed_ids_dict.keys():
@@ -378,6 +396,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                            chat_id=chat_id,
                                                                                            text=reminder)
+                                message_id = import_message_response.get("new_message").get("msgid")
+                                await amo_manager.change_delivery_status(message_id=message_id,
+                                                                         status="delivered")
                                 logger.info(
                                     f"Imported outgoing message with reminder: {import_message_response}, telegram user id: {telegram_user_id}")
                             except TelegramForbiddenError as e:
@@ -401,6 +422,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             try:
                                 await telegram_manager.send_message(chat_id=telegram_chat_id,
                                                                     text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
+                                message_id = import_message_response.get("new_message").get("msgid")
+                                await amo_manager.change_delivery_status(message_id=message_id,
+                                                                         status="delivered")
                                 import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                            chat_id=chat_id,
                                                                                            text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE)
@@ -422,6 +446,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
                                                                                        text=answer)
+                            message_id = import_message_response.get("new_message").get("msgid")
+                            await amo_manager.change_delivery_status(message_id=message_id,
+                                                                     status="delivered")
                             logger.info(
                                 f"Imported outgoing message: {import_message_response}, message text: {answer}, telegram user id: {telegram_user_id}")
                         except TelegramForbiddenError as e:

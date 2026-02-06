@@ -17,6 +17,8 @@ async def process_webhook_amo(payload: dict):
         try:
             await telegram_manager.send_message(chat_id=telegram_chat_id, text=message_text)
             logger.info(f"Sent message from AMO UI: {message_text} to user with telegram_chat_id: {telegram_chat_id}")
+            await amo_manager.change_delivery_status(message_id=message_id,
+                                                     status="delivered")
 
             lead_info = await amo_manager.get_lead_info(amo_id)
             # move lead to "Working with" if not there already
