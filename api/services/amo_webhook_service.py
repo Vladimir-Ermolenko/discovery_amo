@@ -8,6 +8,7 @@ async def process_webhook_amo(payload: dict):
     update = payload
     amo_chat_id = update.get("message").get("conversation").get("id")
     message_text = update.get("message").get("message").get("text")
+    message_id = update.get("message").get("message").get("id")
 
     async with async_session() as session:
         async with session.begin():
@@ -36,11 +37,38 @@ async def process_webhook_amo(payload: dict):
         except TelegramForbiddenError as e:
             logger.error(
                 f"Bot blocked by lead with telegram user id: {telegram_user_id}, unable to send message: {e}.")
+            await amo_manager.change_delivery_status(message_id=message_id,
+                                                     status="error", error_reason="blocked")
+            logger.info(f"Changed delivery status to blocked for lead with telegram user id: {telegram_user_id}.")
             await amo_manager.create_note(
                 entity_type="leads",
                 entity_id=amo_id,
                 note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
             )
+            logger.info(f"Created blocked note for lead with telegram user id: {telegram_user_id}.")
+            async with async_session() as session:
+                async with session.begin():
+                    stmt = (
+                        update(bothunter_leads_table)
+                        .where(
+                            bothunter_leads_table.c.chat_id == amo_chat_id
+                        )
+                        .values(
+                            blocked=True
+                        )
+                        .returning(
+                            bothunter_leads_table.c.blocked
+                        )
+                    )
+                    result = await session.execute(stmt)
+                    blocked = result.scalar_one()
+                    if blocked is None:
+                        logger.warning(
+                            f"No lead found for amo_chat_id={amo_chat_id} and so blocked wasn't set to True")
+                    logger.info(
+                        f"Updated blocked to {blocked} for user with telegram chat_id: {telegram_chat_id}")
+
+        # we probably need to catch 404 Not Found here in case we don't have amo_id for this user
     else:
         logger.error(f"Couldn't send message from AMO UI: {message_text} to user with chat_id: {amo_chat_id} because we don't have his amo_chat_id in DB")
 
