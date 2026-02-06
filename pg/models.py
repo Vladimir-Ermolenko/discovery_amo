@@ -76,5 +76,6 @@ bothunter_leads_table = Table(
     Column("id", BigInteger, primary_key=True),
     Column("price_followup_sent", Boolean, nullable=False),
     Column("amo_lead_id", BigInteger),
+    Column("blocked", Boolean, nullable=False),
     schema="amo"
 )
