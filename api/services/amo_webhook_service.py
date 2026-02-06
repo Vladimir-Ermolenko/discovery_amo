@@ -1,14 +1,13 @@
 from pg.models import bothunter_leads_table
-from sqlalchemy import select
+from sqlalchemy import select, update
 from aiogram.exceptions import TelegramForbiddenError
 
 from api.core.dependencies import logger, async_session, telegram_manager, amo_manager
 
 async def process_webhook_amo(payload: dict):
-    update = payload
-    amo_chat_id = update.get("message").get("conversation").get("id")
-    message_text = update.get("message").get("message").get("text")
-    message_id = update.get("message").get("message").get("id")
+    amo_chat_id = payload.get("message").get("conversation").get("id")
+    message_text = payload.get("message").get("message").get("text")
+    message_id = payload.get("message").get("message").get("id")
 
     async with async_session() as session:
         async with session.begin():
