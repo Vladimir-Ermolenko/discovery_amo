@@ -9,7 +9,7 @@ from aiohttp.client_exceptions import ClientResponseError
 from pg.models import bothunter_leads_table
 from sqlalchemy import select, insert, update, func
 
-from api.core.dependencies import (amo_manager, logger, whatcrm_manager, async_session, telegram_manager,
+from api.core.dependencies import (amo_manager, logger, whatcrm_manager, postgresql_manager, telegram_manager,
                                    TELEGRAM_ERROR_MESSAGE, TELEGRAM_PRESELECTION_MESSAGE_1, TELEGRAM_PRESELECTION_MESSAGE_2,
                                    TELEGRAM_POSTSELECTION_MESSAGE_1, TELEGRAM_POSTSELECTION_MESSAGE_2,
                                    TELEGRAM_LIMIT_EXCEEDED_MESSAGE, TELEGRAM_EMPTY_SELECTION_MESSAGE,
@@ -64,12 +64,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 # if telegram_user_name.lower() in ["voverm", "voverm_work", "spellbreaker"] or telegram_user_id in ["201166622", "328571405", "6540042411"]:
 
                 # check if we have already created an AMO chat for this user and connected it to AMO contact
-                async with async_session() as session:
-                    async with session.begin():
-                        result = await session.execute(
-                            select(bothunter_leads_table.c).where(bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)).limit(1)
-                        )
-                        lead = result.mappings().first()
+                lead = await postgresql_manager.select_amo_lead(bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id))
 
                 if not lead:
                     create_chat_response = await amo_manager.create_chat()
@@ -77,39 +72,31 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
 
                     chat_id = create_chat_response.get("id")
                     contact_id = amo_deal_ids_dict.get(amo_id).get("contact_id")
-                    # add lead to db
-                    async with async_session() as session:
-                        async with session.begin():
-                            await session.execute(
-                                insert(bothunter_leads_table).values(
-                                    telegram_chat_id=int(telegram_chat_id),
-                                    telegram_user_name=telegram_user_name,
-                                    phone_number=phone_number,
-                                    lead_name=lead_name,
-                                    chat_id=chat_id,
-                                    contact_id=contact_id,
-                                    telegram_user_id=int(telegram_user_id),
-                                    amo_lead_id = int(amo_id)
-                                )
-                            )
+                    try:
+                        postgresql_manager.insert_amo_lead(
+                            telegram_chat_id=int(telegram_chat_id),
+                            telegram_user_name=telegram_user_name,
+                            phone_number=phone_number,
+                            lead_name=lead_name,
+                            chat_id=chat_id,
+                            contact_id=contact_id,
+                            telegram_user_id=int(telegram_user_id),
+                            amo_lead_id=int(amo_id)
+                        )
+                    except RuntimeError as e:
+                        logger.error(f"Couldn't insert lead with telegram_chat_id: {telegram_chat_id} to DB due to this error: {e}.")
+
                     logger.info(f"Added lead with telegram_chat_id: {telegram_chat_id} to DB")
                     connect_chat_response = await amo_manager.connect_chat_to_contact(chat_id=chat_id, contact_id=contact_id)
                     logger.info(f"Connected chat {chat_id} to contact {contact_id}. Response: {connect_chat_response}")
                 else:
                     logger.info(f"Lead for chat_id {telegram_chat_id} already exists")
-                    async with async_session() as session:
-                        async with session.begin():
-                            result = await session.execute(
-                                select(bothunter_leads_table.c).where(
-                                    bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)).limit(1)
-                            )
-                            lead = result.mappings().first()
                     chat_id = str(lead["chat_id"])
 
                 logger.info(
                     f"Sending request to get selection params: chat_id: {telegram_chat_id}, text: {notes}."
                 )
-                # we may not get some params here if there was no such info in notes. We need to ask directly if so
+
                 params = await whatcrm_manager.session_manager.post(
                     "https://discovery-amo.ru/get_params",
                     json={"text": notes},
@@ -140,13 +127,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
 
     # we have more than one payload only if it is batch of new_message events
     else:
-        async with async_session() as session:
-            async with session.begin():
-                result = await session.execute(
-                    select(bothunter_leads_table.c).where(
-                        bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)).limit(1)
-                )
-                lead = result.mappings().first()
+        lead = await postgresql_manager.select_amo_lead(bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id))
         if lead:
             # if telegram_user_name.lower() in ["voverm", "voverm_work", "spellbreaker"] or telegram_user_id in ["201166622", "328571405", "6540042411"]:
             chat_id = str(lead["chat_id"])
@@ -172,27 +153,21 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 hours=24) > now:
                             logger.info(
                                 f"Third selection for user with telegram_chat_id {telegram_chat_id} was sent more than 24 hours ago")
-                            async with async_session() as session:
-                                async with session.begin():
-                                    stmt = (
-                                        update(bothunter_leads_table)
-                                        .where(
-                                            bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)
-                                        )
-                                        .values(
-                                            selections_num=0,
-                                            selection_last_timestamp=None
-                                        )
-                                        .returning(
-                                            bothunter_leads_table.c.selections_num,
-                                            bothunter_leads_table.c.selection_last_timestamp
-                                        )
-                                    )
 
-                                    result = await session.execute(stmt)
-                                    selections_num, last_ts = result.one()
-                                    logger.info(
-                                        f"Cleared selections counter (current value: {selections_num}), and last timestamp (current value: {last_ts}) for user with telegram chat_id: {telegram_chat_id}")
+                            try:
+                                update_resulting_row = await postgresql_manager.update_amo_lead(
+                                    condition=bothunter_leads_table.c.telegram_chat_id==int(telegram_chat_id),
+                                    update_values_dict={"selections_num": 0, "selection_last_timestamp": None}
+                                )
+                                selections_num = update_resulting_row.get("selections_num")
+                                last_ts = update_resulting_row.get("selection_last_timestamp")
+
+                                logger.info(
+                                    f"Cleared selections counter (current value: {selections_num}), and last timestamp (current value: {last_ts}) for user with telegram chat_id: {telegram_chat_id}")
+                            except RuntimeError as e:
+                                logger.error(
+                                    f"Couldn't reset selection num and timestamp: {telegram_chat_id} in DB due to this error: {e}.")
+
                         else:
                             logger.info(f"Trying to send limit exceeded message to lead with telegram user id: {telegram_user_id}")
                             try:
@@ -363,27 +338,23 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 )
                                 return
 
-                            async with async_session() as session:
-                                async with session.begin():
-                                    stmt = (
-                                        update(bothunter_leads_table)
-                                        .where(
-                                            bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id)
-                                        )
-                                        .values(
-                                            selections_num=bothunter_leads_table.c.selections_num + 1,
-                                            selection_last_timestamp=func.now()
-                                        )
-                                        .returning(
-                                            bothunter_leads_table.c.selections_num,
-                                            bothunter_leads_table.c.selection_last_timestamp
-                                        )
-                                    )
+                            try:
+                                update_resulting_row = await postgresql_manager.update_amo_lead(
+                                    condition=bothunter_leads_table.c.telegram_chat_id==int(telegram_chat_id),
+                                    update_values_dict={
+                                        "selections_num": bothunter_leads_table.c.selections_num + 1,
+                                        "selection_last_timestamp": func.now()
+                                    }
+                                )
+                                selections_num = update_resulting_row.get("selections_num")
+                                last_ts = update_resulting_row.get("selection_last_timestamp")
 
-                                    result = await session.execute(stmt)
-                                    selections_num, last_ts = result.one()
-                                    logger.info(
-                                        f"Updated selections num to {selections_num}, last timestamp to {last_ts} for user with telegram chat_id: {telegram_chat_id}")
+                                logger.info(
+                                    f"Updated selections num to {selections_num}, last timestamp to {last_ts} for user with telegram chat_id: {telegram_chat_id}")
+                            except RuntimeError as e:
+                                logger.error(
+                                    f"Couldn't update selection num and timestamp: {telegram_chat_id} in DB due to this error: {e}.")
+
                             import_message_response = await amo_manager.import_message(message_type="outgoing",
                                                                                        chat_id=chat_id,
                                                                                        text=selection_text)
@@ -464,4 +435,4 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             return
 
         else:
-            logger.error(f"Got a new_message event from BotHunter lead who we don't have in DB: {telegram_chat_id}")
+            logger.error(f"Got a new_message event from BotHunter lead we don't have in DB: {telegram_chat_id}")

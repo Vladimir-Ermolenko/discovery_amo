@@ -1,22 +1,14 @@
 from pg.models import bothunter_leads_table
-from sqlalchemy import select, update
 from aiogram.exceptions import TelegramForbiddenError
 
-from api.core.dependencies import logger, async_session, telegram_manager, amo_manager
+from api.core.dependencies import logger, telegram_manager, amo_manager, postgresql_manager
 
 async def process_webhook_amo(payload: dict):
     amo_chat_id = payload.get("message").get("conversation").get("id")
     message_text = payload.get("message").get("message").get("text")
     message_id = payload.get("message").get("message").get("id")
 
-    async with async_session() as session:
-        async with session.begin():
-            result = await session.execute(
-                select(bothunter_leads_table.c).where(
-                    bothunter_leads_table.c.chat_id == amo_chat_id).limit(1)
-            )
-            lead = result.mappings().first()
-
+    lead = postgresql_manager.select_amo_lead(bothunter_leads_table.c.chat_id == amo_chat_id)
     if lead:
         amo_id = lead["amo_lead_id"]
 
@@ -45,27 +37,22 @@ async def process_webhook_amo(payload: dict):
                 note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
             )
             logger.info(f"Created blocked note for lead with telegram user id: {telegram_user_id}.")
-            async with async_session() as session:
-                async with session.begin():
-                    stmt = (
-                        update(bothunter_leads_table)
-                        .where(
-                            bothunter_leads_table.c.chat_id == amo_chat_id
-                        )
-                        .values(
-                            blocked=True
-                        )
-                        .returning(
-                            bothunter_leads_table.c.blocked
-                        )
-                    )
-                    result = await session.execute(stmt)
-                    blocked = result.scalar_one()
-                    if blocked is None:
-                        logger.warning(
-                            f"No lead found for amo_chat_id={amo_chat_id} and so blocked wasn't set to True")
-                    logger.info(
-                        f"Updated blocked to {blocked} for user with telegram chat_id: {telegram_chat_id}")
+            try:
+                update_resulting_row = await postgresql_manager.update_amo_lead(
+                    condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
+                    update_values_dict={
+                        "blocked": True
+                    }
+                )
+                blocked = update_resulting_row.get("blocked")
+                if not blocked:
+                    logger.warning(
+                        f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
+                logger.info(
+                    f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
+            except RuntimeError as e:
+                logger.error(
+                    f"Couldn't update selection num and timestamp for telegram_chat_id={telegram_chat_id} in DB due to this error: {e}.")
 
         # we probably need to catch 404 Not Found here in case we don't have amo_id for this user
     else:

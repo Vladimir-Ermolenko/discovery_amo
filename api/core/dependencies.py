@@ -1,5 +1,6 @@
 import logging
 
+from pg.postgresql_manager import PostgresqlManager
 from utils.config_reader import ConfigReader
 from utils.logging_configurator import LoggingConfigurator
 from utils.session_manager import SessionManager
@@ -9,7 +10,6 @@ from chatgpt.chatgpt_manager import ChatGPTManager
 from amo.amo_manager import AmoManager
 from telegram.telegram_manager import TelegramManager
 
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
 
 config = ConfigReader(config_rel_path="api/core/config.yaml").get_config()
 
@@ -49,14 +49,7 @@ telegram_manager = TelegramManager(
     token=config.get("BOTHUNTER_TELEGRAM_TOKEN")
 )
 
-engine = create_async_engine(
-    config.get("DATABASE_URL"),
-    # echo=True
-    pool_pre_ping=True,           # checks if connection is alive
-    pool_recycle=1800,
-    pool_timeout=30
-)
-async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+postgresql_manager = PostgresqlManager(config.get("DATABASE_URL"))
 
 TEST_USERS = [328571405, 201166622, "79231558945@c.us", "79607847744@c.us"]
 
