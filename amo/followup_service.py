@@ -61,24 +61,25 @@ async def process_followups():
                         entity_id=amo_id,
                         note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
                     )
-                    try:
-                        update_resulting_row = await postgresql_manager.update_amo_lead(
-                            condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
-                            update_values_dict={
-                                "blocked": True
-                            }
-                        )
-                        blocked = update_resulting_row.get("blocked")
-                        if not blocked:
-                            logger.warning(
-                                f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
-                        logger.info(
-                            f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
-                        continue
-                    except RuntimeError as e:
-                        logger.error(
-                            f"Couldn't update blocked value for telegram_chat_id={telegram_chat_id} in DB due to this error: {e}.")
-                        continue
+                    if not lead["blocked"]:
+                        try:
+                            update_resulting_row = await postgresql_manager.update_amo_lead(
+                                condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
+                                update_values_dict={
+                                    "blocked": True
+                                }
+                            )
+                            blocked = update_resulting_row.get("blocked")
+                            if not blocked:
+                                logger.warning(
+                                    f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
+                            logger.info(
+                                f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
+                            continue
+                        except RuntimeError as e:
+                            logger.error(
+                                f"Couldn't update blocked value for telegram_chat_id={telegram_chat_id} in DB due to this error: {e}.")
+                            continue
 
                 logger.info(f"Follow-up sent to lead {amo_id}")
                 try:

@@ -72,6 +72,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
 
                     chat_id = create_chat_response.get("id")
                     contact_id = amo_deal_ids_dict.get(amo_id).get("contact_id")
+                    blocked_from_db = False
                     try:
                         await postgresql_manager.insert_amo_lead(
                             telegram_chat_id=int(telegram_chat_id),
@@ -92,6 +93,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 else:
                     logger.info(f"Lead for chat_id {telegram_chat_id} already exists")
                     chat_id = str(lead["chat_id"])
+                    blocked_from_db = lead["blocked"]
 
                 logger.info(
                     f"Sending request to get selection params: chat_id: {telegram_chat_id}, text: {notes}."
@@ -127,6 +129,19 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         entity_id=amo_id,
                         note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
                     )
+                    if not blocked_from_db:
+                        update_resulting_row = await postgresql_manager.update_amo_lead(
+                            condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
+                            update_values_dict={
+                                "blocked": True
+                            }
+                        )
+                        blocked = update_resulting_row.get("blocked")
+                        if not blocked:
+                            logger.warning(
+                                f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
+                        logger.info(
+                            f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
 
     # we have more than one payload only if it is batch of new_message events
     else:
@@ -193,6 +208,19 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                     entity_id=amo_id,
                                     note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
                                 )
+                                if not lead["blocked"]:
+                                    update_resulting_row = await postgresql_manager.update_amo_lead(
+                                        condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
+                                        update_values_dict={
+                                            "blocked": True
+                                        }
+                                    )
+                                    blocked = update_resulting_row.get("blocked")
+                                    if not blocked:
+                                        logger.warning(
+                                            f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
+                                    logger.info(
+                                        f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
                                 return
 
                     chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
@@ -267,6 +295,19 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 entity_id=amo_id,
                                 note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
                             )
+                            if not lead["blocked"]:
+                                update_resulting_row = await postgresql_manager.update_amo_lead(
+                                    condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
+                                    update_values_dict={
+                                        "blocked": True
+                                    }
+                                )
+                                blocked = update_resulting_row.get("blocked")
+                                if not blocked:
+                                    logger.warning(
+                                        f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
+                                logger.info(
+                                    f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
                             return
 
                     answer = cgpt_response.get("next_message")
@@ -295,6 +336,19 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 entity_id=amo_id,
                                 note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
                             )
+                            if not lead["blocked"]:
+                                update_resulting_row = await postgresql_manager.update_amo_lead(
+                                    condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
+                                    update_values_dict={
+                                        "blocked": True
+                                    }
+                                )
+                                blocked = update_resulting_row.get("blocked")
+                                if not blocked:
+                                    logger.warning(
+                                        f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
+                                logger.info(
+                                    f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
                             return
 
                         try:
@@ -339,6 +393,19 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                         entity_id=amo_id,
                                         note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
                                     )
+                                    if not lead["blocked"]:
+                                        update_resulting_row = await postgresql_manager.update_amo_lead(
+                                            condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
+                                            update_values_dict={
+                                                "blocked": True
+                                            }
+                                        )
+                                        blocked = update_resulting_row.get("blocked")
+                                        if not blocked:
+                                            logger.warning(
+                                                f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
+                                        logger.info(
+                                            f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
                                     return
 
                             try:
@@ -351,6 +418,19 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                     entity_id=amo_id,
                                     note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
                                 )
+                                if not lead["blocked"]:
+                                    update_resulting_row = await postgresql_manager.update_amo_lead(
+                                        condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
+                                        update_values_dict={
+                                            "blocked": True
+                                        }
+                                    )
+                                    blocked = update_resulting_row.get("blocked")
+                                    if not blocked:
+                                        logger.warning(
+                                            f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
+                                    logger.info(
+                                        f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
                                 return
 
                             try:
@@ -409,6 +489,19 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                     entity_id=amo_id,
                                     note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
                                 )
+                                if not lead["blocked"]:
+                                    update_resulting_row = await postgresql_manager.update_amo_lead(
+                                        condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
+                                        update_values_dict={
+                                            "blocked": True
+                                        }
+                                    )
+                                    blocked = update_resulting_row.get("blocked")
+                                    if not blocked:
+                                        logger.warning(
+                                            f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
+                                    logger.info(
+                                        f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
                                 return
 
                         except (ClientResponseError, asyncio.TimeoutError, RuntimeError) as e:
@@ -438,6 +531,19 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                     entity_id=amo_id,
                                     note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
                                 )
+                                if not lead["blocked"]:
+                                    update_resulting_row = await postgresql_manager.update_amo_lead(
+                                        condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
+                                        update_values_dict={
+                                            "blocked": True
+                                        }
+                                    )
+                                    blocked = update_resulting_row.get("blocked")
+                                    if not blocked:
+                                        logger.warning(
+                                            f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
+                                    logger.info(
+                                        f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
                                 return
 
                     else:
@@ -459,6 +565,19 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 entity_id=amo_id,
                                 note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
                             )
+                            if not lead["blocked"]:
+                                update_resulting_row = await postgresql_manager.update_amo_lead(
+                                    condition=bothunter_leads_table.c.telegram_chat_id == int(telegram_chat_id),
+                                    update_values_dict={
+                                        "blocked": True
+                                    }
+                                )
+                                blocked = update_resulting_row.get("blocked")
+                                if not blocked:
+                                    logger.warning(
+                                        f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
+                                logger.info(
+                                    f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
                             return
 
         else:
