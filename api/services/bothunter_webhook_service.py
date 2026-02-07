@@ -356,10 +356,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
                             )
 
-                            response_json = await whatcrm_manager.session_manager.post(
-                                "https://discovery-amo.ru/build_selection",
-                                json={"text": messages_history_for_selection},
-                                timeout=ClientTimeout(total=180)
+                            response_json = await whatcrm_manager.session_manager.run_job(
+                                url="https://discovery-amo.ru/build_selection",
+                                payload={"text": messages_history_for_selection}
                             )
                             selection_text = response_json.get("selection")
 

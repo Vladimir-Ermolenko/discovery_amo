@@ -51,10 +51,20 @@ class AmoManager:
 
         return response
 
-    async def get_links(self, entity_ids: list[str]):
+    async def get_links_by_lead(self, entity_ids: list[str]):
         params = {"filter[entity_id][]": entity_ids}
         response = await self.session_manager.get(
             urljoin(self.base_url, "leads/links"),
+            headers=self.headers,
+            params=params
+        )
+
+        return response
+
+    async def get_links_by_contact(self, entity_ids: list[str]):
+        params = {"filter[entity_id][]": entity_ids}
+        response = await self.session_manager.get(
+            urljoin(self.base_url, "contacts/links"),
             headers=self.headers,
             params=params
         )
@@ -84,7 +94,7 @@ class AmoManager:
 
             if deals:
                 deal_ids = [deal["id"] for deal in deals["_embedded"]["leads"]]
-                links = await self.get_links(deal_ids)
+                links = await self.get_links_by_lead(deal_ids)
                 for link in links.get("_embedded").get("links"):
                     if link.get("to_entity_type") == "contacts":
                         amo_id = link.get("entity_id")

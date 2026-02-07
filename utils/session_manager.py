@@ -1,4 +1,6 @@
-import aiohttp
+import asyncio
+import time
+from aiohttp import ClientSession, ClientTimeout
 from aiohttp.client_exceptions import ContentTypeError
 
 
@@ -11,7 +13,7 @@ class SessionManager:
         Initializes a single ClientSession instance for reuse.
         """
         if self.session is None:
-            self.session = aiohttp.ClientSession()
+            self.session = ClientSession()
 
     async def close_session(self):
         """
@@ -56,3 +58,36 @@ class SessionManager:
                     return await response.json()
                 except ContentTypeError:
                     return await response.text()
+
+    # method for long-running jobs
+    async def run_job(self, url: str, payload: dict, timeout: float = 180, poll_interval: float = 10):
+        async with self.session.post(url, json=payload) as response:
+            response.raise_for_status()
+            data = await response.json()
+            job_id = data["job_id"]
+
+        deadline = time.monotonic() + timeout
+
+        done = False
+        while time.monotonic() < deadline:
+            async with self.session.post(
+                    url=url,
+                    json={"type": "status_update", "job_id": job_id},
+                    timeout=ClientTimeout(total=45)
+            ) as response:
+                if response.status == 202:
+                    await asyncio.sleep(poll_interval)
+                    continue
+                elif response.status == 200:
+                    done = True
+                elif response.status in (422, 400):
+                    text = await response.text()
+                    raise ValueError(text)
+                else:
+                    raise RuntimeError(f"Unexpected status {response.status}")
+
+            if done:
+                async with self.session.post(url=url, json={"type": "result", "job_id": job_id}) as response:
+                    return await response.json()
+
+        raise TimeoutError("Job timeout")
