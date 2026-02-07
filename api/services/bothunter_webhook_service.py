@@ -7,7 +7,7 @@ from aiohttp import ClientTimeout
 from aiohttp.client_exceptions import ClientResponseError
 
 from pg.models import bothunter_leads_table
-from sqlalchemy import select, insert, update, func
+from sqlalchemy import func
 
 from api.core.dependencies import (amo_manager, logger, whatcrm_manager, postgresql_manager, telegram_manager,
                                    TELEGRAM_ERROR_MESSAGE, TELEGRAM_PRESELECTION_MESSAGE_1, TELEGRAM_PRESELECTION_MESSAGE_2,
@@ -353,12 +353,12 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
 
                         try:
                             logger.info(
-                                f"Sending request to build_selection: {json.dumps({'chat_id': chat_id, 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
+                                f"Sending request to build_selection: {json.dumps({'type': 'get_selection', 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
                             )
 
                             response_json = await whatcrm_manager.session_manager.run_job(
                                 url="https://discovery-amo.ru/build_selection",
-                                payload={"text": messages_history_for_selection}
+                                payload={"type": "get_selection", "text": messages_history_for_selection}
                             )
                             selection_text = response_json.get("selection")
 
