@@ -73,7 +73,7 @@ class SessionManager:
             async with self.session.post(
                     url=url,
                     json={"type": "status_update", "job_id": job_id},
-                    timeout=ClientTimeout(total=45)
+                    timeout=ClientTimeout(total=90)
             ) as response:
                 if response.status == 202:
                     await asyncio.sleep(poll_interval)
