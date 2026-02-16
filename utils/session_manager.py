@@ -68,6 +68,7 @@ class SessionManager:
 
         deadline = time.monotonic() + timeout
 
+        await asyncio.sleep(poll_interval)
         done = False
         while time.monotonic() < deadline:
             async with self.session.post(
