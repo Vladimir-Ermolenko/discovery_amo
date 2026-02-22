@@ -271,6 +271,10 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         )
                         cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
                         logger.info(f"Preprocessed ChatGPT response: {cgpt_response_processed}")
+                        if '`' in cgpt_response_processed:
+                            logger.info(f"ChatGPT response seems like incorrect JSON. Trying to fix.")
+                            cgpt_response_processed = cgpt_response_processed.replace("`", "").replace("json ", "")
+
                         cgpt_response = json.loads(cgpt_response_processed)
                     except (KeyError, json.decoder.JSONDecodeError) as e:
                         logger.error(f"Got an unexpected response or error from OpenAI: {e}")
