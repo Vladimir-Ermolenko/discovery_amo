@@ -199,6 +199,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                                                          status="delivered")
                                 logger.info(
                                     f"Imported outgoing message with limit exceeded: {import_message_response}, telegram user id: {telegram_user_id}")
+
+                                await amo_manager.move_deal(lead_id=amo_id, status_id_to_move=74710254)
+                                logger.info(f"Moved lead: {amo_id} to \"in progress\".")
                                 return
                             except TelegramForbiddenError as e:
                                 logger.error(
@@ -247,7 +250,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                         "к сожалению, не удалось сформировать ссылку на подборку. отправляю") != -1:
                                     message_text = "Вот подборка туров по вашему запросу..."
                                     confirmed = 0
-                                elif message_text.lower().find("следующим сообщением") != -1:
+                                elif message_text.lower().find("следующим сообщением") != -1 or message_text.lower().find("ищу. ниже отправлю") != -1:
                                     message_text = "Следующим сообщением отправлю вам предварительную подборку..."
                                     confirmed = 1
                                 elif message_text.lower().find("буду ждать от вас обратной связи, если необходимо что-то доработать в существующей подборке") != -1:

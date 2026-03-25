@@ -21,6 +21,9 @@ async def needs_followup(last_message, telegram_chat_id) -> bool:
         blocked = lead.get("blocked")
         if blocked:
             return False
+        selections_num = lead.get("selections_num")
+        if selections_num == 0:
+            return False
 
     return last_message_date <= datetime.now(timezone.utc) - FOLLOWUP_DELAY
 
