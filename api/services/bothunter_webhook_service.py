@@ -264,7 +264,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     elif message_text.lower().find("следующим сообщением") != -1 or message_text.lower().find("ищу. ниже отправлю") != -1:
                         message_text = "Следующим сообщением отправлю вам предварительную подборку..."
                         confirmed = 1
-                    elif message_text.lower().find("буду ждать от вас обратной связи, если необходимо что-то доработать в существующей подборке") != -1:
+                    elif message_text.lower().find("буду ждать от вас обратной связи") != -1:
                         message_text = "Буду ждать от Вас обратной связи."
                         confirmed = 0
 
