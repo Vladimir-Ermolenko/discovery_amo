@@ -179,7 +179,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
         if not amo_id or deal_name.lower().find("лид с рассылки") != -1:
             return
 
-        if selection_last_timestamp is not None and selection_last_timestamp - timedelta(hours=24) > datetime.now(timezone.utc):
+        if selection_last_timestamp is not None and datetime.now(timezone.utc) - timedelta(hours=24) > selection_last_timestamp:
             logger.info(
                 f"Last selection for user with telegram_chat_id {telegram_chat_id} was sent more than 24 hours ago")
 
