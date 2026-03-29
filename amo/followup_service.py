@@ -2,7 +2,8 @@ from datetime import datetime, timedelta, timezone
 
 from aiogram.exceptions import TelegramForbiddenError
 
-from api.core.dependencies import logger, amo_manager, telegram_manager, postgresql_manager, TELEGRAM_PRICE_FOLLOWUP_MESSAGE
+from api.core.dependencies import (logger, amo_manager, telegram_manager, postgresql_manager,
+                                   TELEGRAM_PRICE_FOLLOWUP_MESSAGE, AMO_TELEGRAM_BOT_BLOCKED_NOTE)
 from pg.models import bothunter_leads_table
 
 FOLLOWUP_DELAY = timedelta(hours=3)
@@ -62,7 +63,7 @@ async def process_followups():
                     await amo_manager.create_note(
                         entity_type="leads",
                         entity_id=amo_id,
-                        note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                        note=AMO_TELEGRAM_BOT_BLOCKED_NOTE
                     )
                     if not lead["blocked"]:
                         try:

@@ -13,7 +13,8 @@ from api.core.dependencies import (amo_manager, logger, whatcrm_manager, postgre
                                    TELEGRAM_ERROR_MESSAGE, TELEGRAM_PRESELECTION_MESSAGE_1, TELEGRAM_PRESELECTION_MESSAGE_2,
                                    TELEGRAM_POSTSELECTION_MESSAGE_1, TELEGRAM_POSTSELECTION_MESSAGE_2,
                                    TELEGRAM_LIMIT_EXCEEDED_MESSAGE, TELEGRAM_EMPTY_SELECTION_MESSAGE,
-                                   TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE, TELEGRAM_INVALID_DEPARTURE_MESSAGE)
+                                   TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE, TELEGRAM_INVALID_DEPARTURE_MESSAGE,
+                                   AMO_TELEGRAM_BOT_BLOCKED_NOTE)
 
 # chatgpt_manager is needed only for "new_message" events
 async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
@@ -132,7 +133,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
             await amo_manager.create_note(
                 entity_type="leads",
                 entity_id=amo_id,
-                note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                note=AMO_TELEGRAM_BOT_BLOCKED_NOTE
             )
             if not blocked_from_db:
                 update_resulting_row = await postgresql_manager.update_amo_lead(
@@ -170,12 +171,6 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
             return
 
         amo_id = ""
-        for key, value in amo_deal_ids_dict.items():
-            if value.get("phone") == telegram_user_name or value.get("phone") == phone_number or value.get(
-                    "telegram_user_id") == telegram_user_id:
-                amo_id = key
-
-        amo_id = ""
         deal_name = ""
         for amo_id_key, lead_info in amo_deal_ids_dict.items():
             if lead_info.get("phone") == telegram_user_name or lead_info.get("phone") == phone_number or lead_info.get("telegram_user_id") == telegram_user_id:
@@ -184,27 +179,26 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
         if not amo_id or deal_name.lower().find("лид с рассылки") != -1:
             return
 
-        if selections_num >= 3:
-            now = datetime.now(timezone.utc)
-            if selection_last_timestamp is not None and selection_last_timestamp - timedelta(hours=24) > now:
+        if selection_last_timestamp is not None and selection_last_timestamp - timedelta(hours=24) > datetime.now(timezone.utc):
+            logger.info(
+                f"Last selection for user with telegram_chat_id {telegram_chat_id} was sent more than 24 hours ago")
+
+            try:
+                update_resulting_row = await postgresql_manager.update_amo_lead(
+                    condition=bothunter_leads_table.c.telegram_chat_id==int(telegram_chat_id),
+                    update_values_dict={"selections_num": 0, "selection_last_timestamp": None}
+                )
+                selections_num = update_resulting_row.get("selections_num")
+                last_ts = update_resulting_row.get("selection_last_timestamp")
+
                 logger.info(
-                    f"Third selection for user with telegram_chat_id {telegram_chat_id} was sent more than 24 hours ago")
+                    f"Cleared selections counter (current value: {selections_num}), and last timestamp (current value: {last_ts}) for user with telegram chat_id: {telegram_chat_id}")
+            except RuntimeError as e:
+                logger.error(
+                    f"Couldn't reset selection num and timestamp: {telegram_chat_id} in DB due to this error: {e}.")
 
-                try:
-                    update_resulting_row = await postgresql_manager.update_amo_lead(
-                        condition=bothunter_leads_table.c.telegram_chat_id==int(telegram_chat_id),
-                        update_values_dict={"selections_num": 0, "selection_last_timestamp": None}
-                    )
-                    selections_num = update_resulting_row.get("selections_num")
-                    last_ts = update_resulting_row.get("selection_last_timestamp")
-
-                    logger.info(
-                        f"Cleared selections counter (current value: {selections_num}), and last timestamp (current value: {last_ts}) for user with telegram chat_id: {telegram_chat_id}")
-                except RuntimeError as e:
-                    logger.error(
-                        f"Couldn't reset selection num and timestamp: {telegram_chat_id} in DB due to this error: {e}.")
-
-            else:
+        else:
+            if selections_num >= 3:
                 logger.info(f"Trying to send limit exceeded message to lead with telegram user id: {telegram_user_id}")
                 try:
                     await telegram_manager.send_message(chat_id=telegram_chat_id,
@@ -227,7 +221,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     await amo_manager.create_note(
                         entity_type="leads",
                         entity_id=amo_id,
-                        note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                        note=AMO_TELEGRAM_BOT_BLOCKED_NOTE
                     )
                     if not lead["blocked"]:
                         update_resulting_row = await postgresql_manager.update_amo_lead(
@@ -260,8 +254,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     if message_text.lower().find("вот подборка туров по вашему запросу") != -1:
                         message_text = "Вот подборка туров по вашему запросу..."
                         confirmed = 0
-                    elif message_text.lower().find(
-                            "на конкретную дату, к сожалению, нет рейсов, поэтому") != -1:
+                    elif message_text.lower().find("на конкретную дату, к сожалению, нет рейсов, поэтому") != -1:
                         message_text = "Вот подборка туров по вашему запросу..."
                         confirmed = 0
                     elif message_text.lower().find(
@@ -318,7 +311,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 await amo_manager.create_note(
                     entity_type="leads",
                     entity_id=amo_id,
-                    note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                    note=AMO_TELEGRAM_BOT_BLOCKED_NOTE
                 )
                 if not lead["blocked"]:
                     update_resulting_row = await postgresql_manager.update_amo_lead(
@@ -359,7 +352,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 await amo_manager.create_note(
                     entity_type="leads",
                     entity_id=amo_id,
-                    note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                    note=AMO_TELEGRAM_BOT_BLOCKED_NOTE
                 )
                 if not lead["blocked"]:
                     update_resulting_row = await postgresql_manager.update_amo_lead(
@@ -408,6 +401,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                                                  status="delivered")
                         logger.warning(
                             f"Imported outgoing empty selection message: {import_message_response}, telegram user id: {telegram_user_id}")
+
+                        await amo_manager.move_deal(lead_id=amo_id, status_id_to_move=74710254)
+                        logger.info(f"Moved lead: {amo_id} to \"in progress\".")
                         return
                     except TelegramForbiddenError as e:
                         logger.error(
@@ -415,7 +411,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         await amo_manager.create_note(
                             entity_type="leads",
                             entity_id=amo_id,
-                            note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                            note=AMO_TELEGRAM_BOT_BLOCKED_NOTE
                         )
                         if not lead["blocked"]:
                             update_resulting_row = await postgresql_manager.update_amo_lead(
@@ -440,7 +436,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     await amo_manager.create_note(
                         entity_type="leads",
                         entity_id=amo_id,
-                        note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                        note=AMO_TELEGRAM_BOT_BLOCKED_NOTE
                     )
                     if not lead["blocked"]:
                         update_resulting_row = await postgresql_manager.update_amo_lead(
@@ -511,7 +507,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     await amo_manager.create_note(
                         entity_type="leads",
                         entity_id=amo_id,
-                        note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                        note=AMO_TELEGRAM_BOT_BLOCKED_NOTE
                     )
                     if not lead["blocked"]:
                         update_resulting_row = await postgresql_manager.update_amo_lead(
@@ -553,7 +549,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     await amo_manager.create_note(
                         entity_type="leads",
                         entity_id=amo_id,
-                        note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                        note=AMO_TELEGRAM_BOT_BLOCKED_NOTE
                     )
                     if not lead["blocked"]:
                         update_resulting_row = await postgresql_manager.update_amo_lead(
@@ -587,7 +583,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 await amo_manager.create_note(
                     entity_type="leads",
                     entity_id=amo_id,
-                    note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                    note=AMO_TELEGRAM_BOT_BLOCKED_NOTE
                 )
                 if not lead["blocked"]:
                     update_resulting_row = await postgresql_manager.update_amo_lead(

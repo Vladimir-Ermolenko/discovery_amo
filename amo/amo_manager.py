@@ -394,4 +394,7 @@ if __name__ == "__main__":
         not_processed_ids_dict = await amo_manager.get_deals_by_status_safe("not processed")
         print(not_processed_ids_dict)
 
+        chat_history_response = await amo_manager.get_chat_history(chat_id="4fe08e73-4d6f-41ff-a011-988fedb4826c")
+        print(chat_history_response)
+
     asyncio.run(main())

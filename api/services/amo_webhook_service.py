@@ -1,7 +1,7 @@
 from pg.models import bothunter_leads_table
 from aiogram.exceptions import TelegramForbiddenError
 
-from api.core.dependencies import logger, telegram_manager, amo_manager, postgresql_manager
+from api.core.dependencies import logger, telegram_manager, amo_manager, postgresql_manager, AMO_TELEGRAM_BOT_BLOCKED_NOTE
 
 async def process_webhook_amo(payload: dict):
     amo_chat_id = payload.get("message").get("conversation").get("id")
@@ -36,7 +36,7 @@ async def process_webhook_amo(payload: dict):
             await amo_manager.create_note(
                 entity_type="leads",
                 entity_id=amo_id,
-                note="Лид заблокировал бота @Discoverytx_bot. Через этот канал теперь нельзя отправлять сообщения."
+                note=AMO_TELEGRAM_BOT_BLOCKED_NOTE
             )
             logger.info(f"Created blocked note for lead with telegram user id: {telegram_user_id}.")
             if not lead["blocked"]:
