@@ -559,13 +559,18 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     )
                     return
 
-            except (ClientResponseError, asyncio.TimeoutError, RuntimeError) as e:
+            except (ClientResponseError, TimeoutError, RuntimeError, ValueError, ConnectionError) as e:
                 if isinstance(e, ClientResponseError):
                     logger.error("HTTP error while calling discovery", exc_info=True)
-                elif isinstance(e, asyncio.TimeoutError):
+                elif isinstance(e, TimeoutError):
                     logger.error("Discovery request timeout", exc_info=True)
+                elif isinstance(e, ConnectionError):
+                    logger.error(f"Caught ConnectionError: {e}. Most probably there is a problem on a selection service side.")
+                elif isinstance(e, ValueError):
+                    logger.error(f"Caught ValueError: {e}. Most probably provided wrong job_id.")
                 elif isinstance(e, RuntimeError):
-                    logger.error(f"Caught RuntimeError: {e}")
+                    logger.error(f"Caught RuntimeError: {e}. Most probably got unexpected error status from selection service")
+
 
                 try:
                     await telegram_manager.send_message(chat_id=telegram_chat_id,

@@ -81,9 +81,12 @@ class SessionManager:
                     continue
                 elif response.status == 200:
                     done = True
-                elif response.status in (422, 400):
+                elif response.status == 422:
                     text = await response.text()
                     raise ValueError(text)
+                elif response.status == 500:
+                    text = await response.text()
+                    raise ConnectionError(text)
                 else:
                     raise RuntimeError(f"Unexpected status {response.status}")
 
