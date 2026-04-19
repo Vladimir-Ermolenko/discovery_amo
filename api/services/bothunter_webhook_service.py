@@ -148,6 +148,11 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
                 logger.info(
                     f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
+        except TimeoutError as e:
+            logger.error(
+                f"Couldn't send message to lead with telegram user id due to TimeoutError: {telegram_user_id}. Error: {e}"
+            )
+            return
 
     # we have more than one payload only if it is batch of new_message events
     else:
@@ -236,6 +241,11 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
                         logger.info(
                             f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
+                    return
+                except TimeoutError as e:
+                    logger.error(
+                        f"Couldn't send message to lead with telegram user id due to TimeoutError: {telegram_user_id}. Error: {e}"
+                    )
                     return
 
         chat_history_response = await amo_manager.get_chat_history(chat_id=chat_id)
@@ -327,6 +337,11 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     logger.info(
                         f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
                 return
+            except TimeoutError as e:
+                logger.error(
+                    f"Couldn't send message to lead with telegram user id due to TimeoutError: {telegram_user_id}. Error: {e}"
+                )
+                return
 
         answer = cgpt_response.get("next_message")
         confirmed = int(cgpt_response.get("confirmed"))
@@ -367,6 +382,11 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
                     logger.info(
                         f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
+                return
+            except TimeoutError as e:
+                logger.error(
+                    f"Couldn't send message to lead with telegram user id due to TimeoutError: {telegram_user_id}. Error: {e}"
+                )
                 return
 
             try:
@@ -427,6 +447,11 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             logger.info(
                                 f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
                         return
+                    except TimeoutError as e:
+                        logger.error(
+                            f"Couldn't send message to lead with telegram user id due to TimeoutError: {telegram_user_id}. Error: {e}"
+                        )
+                        return
 
                 try:
                     await telegram_manager.send_message(chat_id=telegram_chat_id, text=selection_text)
@@ -451,6 +476,11 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                                 f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
                         logger.info(
                             f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
+                    return
+                except TimeoutError as e:
+                    logger.error(
+                        f"Couldn't send message to lead with telegram user id due to TimeoutError: {telegram_user_id}. Error: {e}"
+                    )
                     return
 
                 try:
@@ -523,6 +553,11 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         logger.info(
                             f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
                     return
+                except TimeoutError as e:
+                    logger.error(
+                        f"Couldn't send message to lead with telegram user id due to TimeoutError: {telegram_user_id}. Error: {e}"
+                    )
+                    return
 
             except (ClientResponseError, asyncio.TimeoutError, RuntimeError) as e:
                 if isinstance(e, ClientResponseError):
@@ -565,6 +600,11 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         logger.info(
                             f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
                     return
+                except TimeoutError as e:
+                    logger.error(
+                        f"Couldn't send message to lead with telegram user id due to TimeoutError: {telegram_user_id}. Error: {e}"
+                    )
+                    return
 
         else:
             try:
@@ -598,6 +638,11 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             f"No lead found for telegram_chat_id={telegram_chat_id} and so blocked wasn't set to True")
                     logger.info(
                         f"Updated blocked to {blocked} for user with telegram chat_id={telegram_chat_id}")
+                return
+            except TimeoutError as e:
+                logger.error(
+                    f"Couldn't send message to lead with telegram user id due to TimeoutError: {telegram_user_id}. Error: {e}"
+                )
                 return
 
 
