@@ -1,5 +1,6 @@
 import logging
 
+from messanger_manager.messanger_manager import MessangerManager
 from pg.postgresql_manager import PostgresqlManager
 from utils.config_reader import ConfigReader
 from utils.logging_configurator import LoggingConfigurator
@@ -9,6 +10,7 @@ from whatcrm.whatcrm_manager import WhatcrmManager
 from chatgpt.chatgpt_manager import ChatGPTManager
 from amo.amo_manager import AmoManager
 from telegram.telegram_manager import TelegramManager
+from vk_manager.vk_manager import VkManager
 
 
 config = ConfigReader(config_rel_path="api/core/config.yaml").get_config()
@@ -47,6 +49,13 @@ amo_manager = AmoManager(
 )
 telegram_manager = TelegramManager(
     token=config.get("BOTHUNTER_TELEGRAM_TOKEN")
+)
+vk_manager = VkManager(
+    token=config.get("BOTHUNTER_VK_TOKEN"),
+)
+messanger_manager = MessangerManager(
+    telegram_manger=telegram_manager,
+    vk_manager=vk_manager
 )
 
 postgresql_manager = PostgresqlManager(config.get("DATABASE_URL"))

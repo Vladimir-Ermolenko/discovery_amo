@@ -29,29 +29,31 @@ class PostgresqlManager:
 
     async def insert_amo_lead(
             self,
-            telegram_chat_id: int,
-            telegram_user_name: str,
+            chat_id: int,
+            user_name: str,
             phone_number: str,
             lead_name: str,
-            chat_id: str,
+            amo_chat_id: str,
             contact_id: int,
-            telegram_user_id: int,
-            amo_lead_id: int
+            user_id: int,
+            amo_lead_id: int,
+            source: str
     ):
         async with self.async_session() as session:
             async with session.begin():
                 stmt = (
                     insert(bothunter_leads_table).values(
-                        telegram_chat_id=int(telegram_chat_id),
-                        telegram_user_name=telegram_user_name,
+                        chat_id=int(chat_id),
+                        user_name=user_name,
                         phone_number=phone_number,
                         lead_name=lead_name,
-                        chat_id=chat_id,
+                        amo_chat_id=amo_chat_id,
                         contact_id=contact_id,
-                        telegram_user_id=int(telegram_user_id),
-                        amo_lead_id=int(amo_lead_id)
+                        user_id=int(user_id),
+                        amo_lead_id=int(amo_lead_id),
+                        source=source
                     ).returning(
-                        bothunter_leads_table.c.telegram_chat_id
+                        bothunter_leads_table.c.chat_id
                     )
                 )
 
@@ -59,7 +61,7 @@ class PostgresqlManager:
                 telegram_chat_id_returning = result.scalar_one()
                 if not telegram_chat_id_returning:
                     raise RuntimeError(
-                        "Lead probably wasn't inserted – telegram_chat_id is None after INSERT RETURNING")
+                        "Lead probably wasn't inserted – chat_id is None after INSERT RETURNING")
 
 
 

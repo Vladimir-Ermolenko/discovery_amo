@@ -64,18 +64,19 @@ countries_table = Table(
 bothunter_leads_table = Table(
     "bothunter_leads",
     metadata,
-    Column("telegram_chat_id", BigInteger),
-    Column("telegram_user_name", Text),
+    Column("chat_id", BigInteger),
+    Column("user_name", Text),
     Column("phone_number", Text),
     Column("lead_name", Text),
-    Column("chat_id", UUID),
+    Column("amo_chat_id", UUID),
     Column("contact_id", BigInteger),
-    Column("telegram_user_id", BigInteger),
+    Column("user_id", BigInteger),
     Column("selections_num", Integer, server_default="0"),
     Column("selection_last_timestamp", TIMESTAMP(timezone=True), nullable=True),
     Column("id", BigInteger, primary_key=True),
     Column("price_followup_sent", Boolean, nullable=False),
     Column("amo_lead_id", BigInteger),
     Column("blocked", Boolean, nullable=False),
+    Column("source", Text, nullable=False),
     schema="amo"
 )

@@ -112,6 +112,8 @@ class AmoManager:
                                     if custom_fields_value.get("field_name") == "tg_id":
                                         deal_ids[amo_id]["telegram_user_id"] = custom_fields_value.get("values")[0].get(
                                             "value").replace("+", "").replace("@", '')
+                                    if custom_fields_value.get("field_name") == "vk_id":
+                                        deal_ids[amo_id]["vk_user_id"] = custom_fields_value.get("values")[0].get("value")
 
         return deal_ids
 
@@ -205,11 +207,11 @@ class AmoManager:
         # response.raise_for_status()
         return response
 
-    async def connect_chat_to_contact(self, chat_id, contact_id):
+    async def connect_chat_to_contact(self, amo_chat_id, contact_id):
         body = [
           {
             "contact_id": contact_id,
-            "chat_id": chat_id
+            "chat_id": amo_chat_id
           }
         ]
 
@@ -221,7 +223,7 @@ class AmoManager:
 
         return response
 
-    async def import_message(self, message_type: Literal["incoming", "outgoing"], chat_id: str, text: str):
+    async def import_message(self, message_type: Literal["incoming", "outgoing"], amo_chat_id: str, text: str):
         body = {
             "event_type": "new_message",
             "payload": {
@@ -229,7 +231,7 @@ class AmoManager:
                 "msec_timestamp": int(time.time() * 1000),
                 "msgid": str(uuid.uuid4().hex),
                 "conversation_id": str(uuid.uuid4().hex),
-                "conversation_ref_id": chat_id,
+                "conversation_ref_id": amo_chat_id,
                 "message": {
                     "type": "text",
                     "text": text
@@ -311,16 +313,16 @@ class AmoManager:
         return response
 
 
-    async def get_chat_history(self, chat_id):
+    async def get_chat_history(self, amo_chat_id):
         body = {
             "offset": 0,
             "limit": 50
         }
 
-        headers = self.prepare_headers(path=f"/v2/origin/custom/{self.scope_id}/chats/{chat_id}/history", body=body, secret=self.chat_secret, method="GET")
+        headers = self.prepare_headers(path=f"/v2/origin/custom/{self.scope_id}/chats/{amo_chat_id}/history", body=body, secret=self.chat_secret, method="GET")
 
         response = await self.session_manager.get(
-            urljoin(self.chat_base_url, f"/v2/origin/custom/{self.scope_id}/chats/{chat_id}/history"),
+            urljoin(self.chat_base_url, f"/v2/origin/custom/{self.scope_id}/chats/{amo_chat_id}/history"),
             headers=headers,
             data=json.dumps(body, separators=(",", ":"))
         )
@@ -394,7 +396,7 @@ if __name__ == "__main__":
         not_processed_ids_dict = await amo_manager.get_deals_by_status_safe("not processed")
         print(not_processed_ids_dict)
 
-        chat_history_response = await amo_manager.get_chat_history(chat_id="4fe08e73-4d6f-41ff-a011-988fedb4826c")
+        chat_history_response = await amo_manager.get_chat_history(amo_chat_id="4fe08e73-4d6f-41ff-a011-988fedb4826c")
         print(chat_history_response)
 
     asyncio.run(main())

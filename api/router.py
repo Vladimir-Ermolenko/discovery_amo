@@ -4,7 +4,7 @@ from fastapi import APIRouter, Request, BackgroundTasks
 from fastapi.responses import PlainTextResponse
 # from api.services.whatcrm_webhook_service import process_webhook_whatcrm
 from api.services.bothunter_webhook_service import process_webhook_bothunter
-from api.services.amo_webhook_service import process_webhook_amo
+from api.services.amo_tg_webhook_service import process_webhook_amo_tg
 from api.services.user_queues import enqueue_payload
 from api.core.dependencies import logger, config
 
@@ -78,7 +78,7 @@ async def telegram_amo_webhook(request: Request, background_tasks: BackgroundTas
     logger.info(f"Received update from AMO UI Telegram bot channel: {update}")
 
     # Add the processing to background tasks
-    background_tasks.add_task(process_webhook_amo, update)
+    background_tasks.add_task(process_webhook_amo_tg, update)
 
     # Always respond OK
     return response
