@@ -15,7 +15,7 @@ async def process_webhook_amo_tg(payload: dict):
         chat_id = lead["chat_id"]
         user_id = lead["user_id"]
         try:
-            await messanger_manager.send_message(chat_id=chat_id, text=message_text)
+            await messanger_manager.send_message(chat_id=chat_id, text=message_text, source="tg")
             logger.info(f"Sent message from AMO UI: {message_text} to user with telegram_chat_id: {chat_id}")
             await amo_manager.change_delivery_status(message_id=message_id,
                                                      status="delivered")
@@ -42,7 +42,7 @@ async def process_webhook_amo_tg(payload: dict):
             if not lead["blocked"]:
                 try:
                     update_resulting_row = await postgresql_manager.update_amo_lead(
-                        condition=bothunter_leads_table.c.telegram_chat_id == int(chat_id),
+                        condition=bothunter_leads_table.c.chat_id == int(chat_id),
                         update_values_dict={
                             "blocked": True
                         }

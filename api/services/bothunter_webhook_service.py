@@ -489,7 +489,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             blocked = update_resulting_row.get("blocked")
                             if not blocked:
                                 logger.warning(
-                                    f"No lead found for telegram_chat_id={chat_id} and so blocked wasn't set to True")
+                                    f"No lead found for chat_id={chat_id} and so blocked wasn't set to True")
                             logger.info(
                                 f"Updated blocked to {blocked} for user with chat_id={chat_id}")
                         return

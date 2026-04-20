@@ -384,9 +384,9 @@ if __name__ == "__main__":
         base_url=config.get("AMO_BASE_URL"),
         token=config.get("TOKEN_AMO_TELEGRAM"),
         chat_base_url=config.get("AMO_CHAT_BASE_URL"),
-        scope_id=config.get("AMO_CHAT_SCOPE_ID"),
-        bot_id=config.get("AMO_CHAT_BOT_ID"),
-        chat_secret=config.get("AMO_CHAT_SECRET"),
+        scope_id=config.get("AMO_CHAT_SCOPE_ID_TELEGRAM"),
+        bot_id=config.get("AMO_CHAT_BOT_ID_TELEGRAM"),
+        chat_secret=config.get("AMO_CHAT_SECRET_TELEGRAM"),
         session_manager=session_manager
     )
 

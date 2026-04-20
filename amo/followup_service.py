@@ -2,7 +2,7 @@ from datetime import datetime, timedelta, timezone
 
 from aiogram.exceptions import TelegramForbiddenError
 
-from api.core.dependencies import (logger, amo_manager, telegram_manager, postgresql_manager,
+from api.core.dependencies import (logger, amo_manager, messanger_manager, postgresql_manager,
                                    TELEGRAM_PRICE_FOLLOWUP_MESSAGE, AMO_TELEGRAM_BOT_BLOCKED_NOTE)
 from pg.models import bothunter_leads_table
 
@@ -12,7 +12,7 @@ async def needs_followup(last_message, chat_id) -> bool:
     if last_message.get("sender").get("id") != amo_manager.bot_id:
         return False
 
-    if last_message.get("message").get("text").lower().find("на всякий случай предупрежу, что валюта обычно растет") != -1:
+    if last_message.get("message").get("text").lower().find("у меня для вас персональный промокод") != -1:
         return False
 
     last_message_date = datetime.fromtimestamp(last_message.get("timestamp"), tz=timezone.utc)
@@ -40,6 +40,7 @@ async def process_followups():
             amo_chat_id = str(lead["amo_chat_id"])
             chat_id = lead["chat_id"]
             user_id = lead["user_id"]
+            source = lead["source"]
 
             try:
                 chat_history_response = await amo_manager.get_chat_history(amo_chat_id=amo_chat_id)
@@ -57,7 +58,7 @@ async def process_followups():
 
                 try:
 
-                    await telegram_manager.send_message(chat_id=chat_id, text=TELEGRAM_PRICE_FOLLOWUP_MESSAGE)
+                    await messanger_manager.send_message(chat_id=chat_id, text=TELEGRAM_PRICE_FOLLOWUP_MESSAGE, source=source)
                 except TelegramForbiddenError as e:
                     logger.error(
                         f"Bot blocked by lead with telegram user id: {user_id}, unable to send message: {e}.")

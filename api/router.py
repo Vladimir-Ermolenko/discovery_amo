@@ -5,6 +5,7 @@ from fastapi.responses import PlainTextResponse
 # from api.services.whatcrm_webhook_service import process_webhook_whatcrm
 from api.services.bothunter_webhook_service import process_webhook_bothunter
 from api.services.amo_tg_webhook_service import process_webhook_amo_tg
+from api.services.amo_vk_webhook_service import process_webhook_amo_vk
 from api.services.user_queues import enqueue_payload
 from api.core.dependencies import logger, config
 
@@ -57,8 +58,8 @@ async def bothunter_webhook(request: Request, background_tasks: BackgroundTasks)
     # Always respond OK
     return response
 
-# endpoint to get messages from manager to lead via AMOcrm UI
-@router.post(f"/telegram_amo/{config.get("AMO_CHAT_SCOPE_ID")}")
+# endpoint to get messages from manager to lead to Telegram via AMOcrm UI
+@router.post(f"/telegram_amo/{config.get("AMO_CHAT_SCOPE_ID_TELEGRAM")}")
 async def telegram_amo_webhook(request: Request, background_tasks: BackgroundTasks):
     response = PlainTextResponse("ok", status_code=200)
 
@@ -79,6 +80,32 @@ async def telegram_amo_webhook(request: Request, background_tasks: BackgroundTas
 
     # Add the processing to background tasks
     background_tasks.add_task(process_webhook_amo_tg, update)
+
+    # Always respond OK
+    return response
+
+# endpoint to get messages from manager to lead via AMOcrm UI
+@router.post(f"/vk_amo/{config.get("AMO_CHAT_SCOPE_ID_VK")}")
+async def vk_amo_webhook(request: Request, background_tasks: BackgroundTasks):
+    response = PlainTextResponse("ok", status_code=200)
+
+    try:
+        update = await request.json()
+    except JSONDecodeError:
+        try:
+            # Try to get raw body as text (for form-data or plain)
+            body = await request.body()
+            if body:
+                update = {"raw_body": body.decode("utf-8")}
+            else:
+                update = {}
+        except Exception:
+            update = {}
+
+    logger.info(f"Received update from AMO UI VK bot channel: {update}")
+
+    # Add the processing to background tasks
+    background_tasks.add_task(process_webhook_amo_vk, update)
 
     # Always respond OK
     return response
