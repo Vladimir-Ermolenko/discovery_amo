@@ -9,10 +9,10 @@ class MessangerManager:
         self.telegram_manger = telegram_manger
         self.vk_manager = vk_manager
 
-    async def send_message(self, messanger: str, chat_id: int, text: str):
-        if messanger == 'tg':
+    async def send_message(self, chat_id: int, text: str, source: str):
+        if source == 'tg':
             await self.telegram_manger.bot.send_message(chat_id=chat_id, text=text)
-        elif messanger == 'vk':
+        elif source == 'vk':
             await self.vk_manager.send_message(peer_id=chat_id, text=text)
 
     @staticmethod
