@@ -40,11 +40,15 @@ def create_chatgpt_manager() -> ChatGPTManager:
 
 amo_manager = AmoManager(
     base_url=config.get("AMO_BASE_URL"),
-    token=config.get("TOKEN_AMO_TELEGRAM"),
+    token_tg=config.get("TOKEN_AMO_TG"),
+    token_vk=config.get("TOKEN_AMO_VK"),
     chat_base_url=config.get("AMO_CHAT_BASE_URL"),
-    scope_id=config.get("AMO_CHAT_SCOPE_ID_TELEGRAM"),
-    bot_id=config.get("AMO_CHAT_BOT_ID_TELEGRAM"),
-    chat_secret=config.get("AMO_CHAT_SECRET_TELEGRAM"),
+    scope_id_tg=config.get("AMO_CHAT_SCOPE_ID_TG"),
+    scope_id_vk=config.get("AMO_CHAT_SCOPE_ID_VK"),
+    bot_id_tg=config.get("AMO_CHAT_BOT_ID_TG"),
+    bot_id_vk=config.get("AMO_CHAT_BOT_ID_VK"),
+    chat_secret_tg=config.get("AMO_CHAT_SECRET_TG"),
+    chat_secret_vk=config.get("AMO_CHAT_SECRET_VK"),
     session_manager=session_manager
 )
 telegram_manager = TelegramManager(

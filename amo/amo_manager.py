@@ -10,24 +10,64 @@ from typing import Optional, Literal, Union
 from urllib.parse import urljoin
 from aiohttp.client_exceptions import ClientResponseError
 
-from whatcrm.whatcrm_manager import WhatcrmManager
-
 
 class AmoManager:
-    def __init__(self, base_url, token, chat_base_url, scope_id, bot_id, chat_secret, session_manager):
+    def __init__(self, base_url, token_tg, token_vk, chat_base_url, scope_id_tg, scope_id_vk, bot_id_tg, bot_id_vk, chat_secret_tg, chat_secret_vk, session_manager):
         self.base_url = base_url
-        self.token = token
         self.chat_base_url = chat_base_url
-        self.scope_id = scope_id
-        self.bot_id = bot_id
-        self.chat_secret = chat_secret
+
+        self.token_tg = token_tg
+        self.token_vk = token_vk
+        self.scope_id_tg = scope_id_tg
+        self.scope_id_vk = scope_id_vk
+        self.bot_id_tg = bot_id_tg
+        self.bot_id_vk = bot_id_vk
+        self.chat_secret_tg = chat_secret_tg
+        self.chat_secret_vk = chat_secret_vk
+
         self.session_manager = session_manager
-        self.headers = {
-            "Authorization": f"Bearer {token}",
+        self.headers_tg = {
+            "Authorization": f"Bearer {token_tg}",
+            "Content-Type": "application/json"
+        }
+        self.headers_vk = {
+            "Authorization": f"Bearer {token_vk}",
             "Content-Type": "application/json"
         }
 
-    async def get_leads(self, pipeline_id: Optional[str] = None, status_id: Optional[str] = None):
+    # ---------- source resolution helpers ----------
+
+    def _get_headers(self, source: str) -> dict:
+        if source == "tg":
+            return self.headers_tg
+        elif source == "vk":
+            return self.headers_vk
+        raise ValueError(f"Unknown source: {source!r}. Expected 'tg' or 'vk'.")
+
+    def _get_scope_id(self, source: str) -> str:
+        if source == "tg":
+            return self.scope_id_tg
+        elif source == "vk":
+            return self.scope_id_vk
+        raise ValueError(f"Unknown source: {source!r}. Expected 'tg' or 'vk'.")
+
+    def _get_bot_id(self, source: str) -> str:
+        if source == "tg":
+            return self.bot_id_tg
+        elif source == "vk":
+            return self.bot_id_vk
+        raise ValueError(f"Unknown source: {source!r}. Expected 'tg' or 'vk'.")
+
+    def _get_chat_secret(self, source: str) -> str:
+        if source == "tg":
+            return self.chat_secret_tg
+        elif source == "vk":
+            return self.chat_secret_vk
+        raise ValueError(f"Unknown source: {source!r}. Expected 'tg' or 'vk'.")
+
+    # ---------- REST API (base_url) methods ----------
+
+    async def get_leads(self, source: str, pipeline_id: Optional[str] = None, status_id: Optional[str] = None):
         # may add as many params as AMOcrm doc has when needed
         params = {}
         if pipeline_id:
@@ -37,52 +77,52 @@ class AmoManager:
 
         response = await self.session_manager.get(
             urljoin(self.base_url, "leads"),
-            headers=self.headers,
+            headers=self._get_headers(source),
             params=params
         )
 
         return response
 
-    async def get_lead_info(self, lead_id: int):
+    async def get_lead_info(self, source: str, lead_id: int):
         response = await self.session_manager.get(
             urljoin(self.base_url, f"leads/{lead_id}"),
-            headers=self.headers
+            headers=self._get_headers(source)
         )
 
         return response
 
-    async def get_links_by_lead(self, entity_ids: list[str]):
+    async def get_links_by_lead(self, source: str, entity_ids: list[str]):
         params = {"filter[entity_id][]": entity_ids}
         response = await self.session_manager.get(
             urljoin(self.base_url, "leads/links"),
-            headers=self.headers,
+            headers=self._get_headers(source),
             params=params
         )
 
         return response
 
-    async def get_links_by_contact(self, entity_ids: list[str]):
+    async def get_links_by_contact(self, source: str, entity_ids: list[str]):
         params = {"filter[entity_id][]": entity_ids}
         response = await self.session_manager.get(
             urljoin(self.base_url, "contacts/links"),
-            headers=self.headers,
+            headers=self._get_headers(source),
             params=params
         )
 
         return response
 
-    async def get_contacts(self, contact_ids: list[str]):
+    async def get_contacts(self, source: str, contact_ids: list[str]):
         params = {"filter[id][]": contact_ids}
         response = await self.session_manager.get(
             urljoin(self.base_url, "contacts"),
-            headers=self.headers,
+            headers=self._get_headers(source),
             params=params
         )
 
         return response
 
-    async def get_deals_by_status(self, status):
-        status_id= ""
+    async def get_deals_by_status(self, source: str, status):
+        status_id = ""
         if status == "not processed":
             status_id = "74461334"
         elif status == "processed by bot":
@@ -90,19 +130,19 @@ class AmoManager:
 
         deal_ids = {}
         if status_id:
-            deals = await self.get_leads("9280266", status_id)
+            deals = await self.get_leads(source, "9280266", status_id)
 
             if deals:
                 deal_ids = {deal["id"]: {"deal_name": deal["name"]} for deal in deals["_embedded"]["leads"]}
 
-                links = await self.get_links_by_lead(list(deal_ids.keys()))
+                links = await self.get_links_by_lead(source, list(deal_ids.keys()))
                 for link in links.get("_embedded").get("links"):
                     if link.get("to_entity_type") == "contacts":
                         amo_id = link.get("entity_id")
                         contact_id = link.get("to_entity_id")
                         deal_ids[amo_id]["contact_id"] = contact_id
 
-                        contact = await self.get_contacts([contact_id])
+                        contact = await self.get_contacts(source, [contact_id])
                         contact = contact.get("_embedded").get("contacts")[0]
                         if contact:
                             if contact.get("custom_fields_values"):
@@ -117,12 +157,12 @@ class AmoManager:
 
         return deal_ids
 
-    async def get_deals_by_status_safe(self, status):
+    async def get_deals_by_status_safe(self, source: str, status):
         max_retries = 3
         retry_delay = 1
         for attempt in range(1, max_retries + 1):
             try:
-                deal_ids_dict = await self.get_deals_by_status(status)
+                deal_ids_dict = await self.get_deals_by_status(source, status)
                 return deal_ids_dict
 
             except ClientResponseError as e:
@@ -147,17 +187,17 @@ class AmoManager:
         # If we exhausted all retries for 429 → raise
         raise RuntimeError
 
-    async def get_notes(self, contact_id):
+    async def get_notes(self, source: str, contact_id):
         params = {"filter[entity_id][]": contact_id}
         response = await self.session_manager.get(
             urljoin(self.base_url, "leads/notes"),
-            headers=self.headers,
+            headers=self._get_headers(source),
             params=params
         )
 
         return response
 
-    async def create_note(self, entity_type, entity_id, note):
+    async def create_note(self, source: str, entity_type, entity_id, note):
         body = [
             {
                 "note_type": "common",
@@ -168,26 +208,30 @@ class AmoManager:
         ]
         response = await self.session_manager.post(
             urljoin(self.base_url, f"{entity_type}/{entity_id}/notes"),
-            headers=self.headers,
+            headers=self._get_headers(source),
             data=json.dumps(body)
         )
 
         return response
 
-    async def move_deal(self, lead_id, status_id_to_move):
+    async def move_deal(self, source: str, lead_id, status_id_to_move):
         body = {
             "status_id": status_id_to_move
         }
         response = await self.session_manager.patch(
             urljoin(self.base_url, f"leads/{lead_id}"),
-            headers=self.headers,
+            headers=self._get_headers(source),
             data=json.dumps(body, separators=(",", ":"))
         )
 
         return response
 
+    # ---------- Chat API (chat_base_url) methods ----------
 
-    async def create_chat(self):
+    async def create_chat(self, source: str):
+        scope_id = self._get_scope_id(source)
+        chat_secret = self._get_chat_secret(source)
+
         body = {
             "conversation_id": str(uuid.uuid4().hex),
             "user": {
@@ -196,10 +240,11 @@ class AmoManager:
             }
         }
 
-        headers = self.prepare_headers(path=f"/v2/origin/custom/{self.scope_id}/chats", body=body, secret=self.chat_secret, method="POST")
+        path = f"/v2/origin/custom/{scope_id}/chats"
+        headers = self.prepare_headers(path=path, body=body, secret=chat_secret, method="POST")
 
         response = await self.session_manager.post(
-            urljoin(self.chat_base_url, f"/v2/origin/custom/{self.scope_id}/chats"),
+            urljoin(self.chat_base_url, path),
             headers=headers,
             data=json.dumps(body, separators=(",", ":"))
         )
@@ -207,23 +252,27 @@ class AmoManager:
         # response.raise_for_status()
         return response
 
-    async def connect_chat_to_contact(self, amo_chat_id, contact_id):
+    async def connect_chat_to_contact(self, source: str, amo_chat_id, contact_id):
         body = [
-          {
-            "contact_id": contact_id,
-            "chat_id": amo_chat_id
-          }
+            {
+                "contact_id": contact_id,
+                "chat_id": amo_chat_id
+            }
         ]
 
         response = await self.session_manager.post(
             urljoin(self.base_url, "contacts/chats"),
-            headers=self.headers,
+            headers=self._get_headers(source),
             data=json.dumps(body)
         )
 
         return response
 
-    async def import_message(self, message_type: Literal["incoming", "outgoing"], amo_chat_id: str, text: str):
+    async def import_message(self, source: str, message_type: Literal["incoming", "outgoing"], amo_chat_id: str, text: str):
+        scope_id = self._get_scope_id(source)
+        chat_secret = self._get_chat_secret(source)
+        bot_id = self._get_bot_id(source)
+
         body = {
             "event_type": "new_message",
             "payload": {
@@ -242,7 +291,7 @@ class AmoManager:
         if message_type == "outgoing":
             body["payload"]["sender"] = {
                 "id": str(uuid.uuid4().hex),
-                "ref_id": self.bot_id,
+                "ref_id": bot_id,
                 "name": "Bot"
             }
             body["payload"]["receiver"] = {
@@ -255,10 +304,11 @@ class AmoManager:
                 "name": "client"
             }
 
-        headers = self.prepare_headers(path=f"/v2/origin/custom/{self.scope_id}", body=body, secret=self.chat_secret, method="POST")
+        path = f"/v2/origin/custom/{scope_id}"
+        headers = self.prepare_headers(path=path, body=body, secret=chat_secret, method="POST")
 
         response = await self.session_manager.post(
-            urljoin(self.chat_base_url, f"/v2/origin/custom/{self.scope_id}"),
+            urljoin(self.chat_base_url, path),
             headers=headers,
             data=json.dumps(body, separators=(",", ":"))
         )
@@ -266,9 +316,12 @@ class AmoManager:
         # response.raise_for_status()
         return response
 
-    async def change_delivery_status(self, message_id,
+    async def change_delivery_status(self, source: str, message_id,
                                      status: Literal["delivered", "read", "error"],
                                      error_reason: Literal["blocked", "internal", "unknown"] = None):
+        scope_id = self._get_scope_id(source)
+        chat_secret = self._get_chat_secret(source)
+
         status_codes = {
             "delivered": 1,
             "read": 2,
@@ -300,11 +353,11 @@ class AmoManager:
             else:
                 raise ValueError("No error_reason provided.")
 
-        headers = self.prepare_headers(path=f"/v2/origin/custom/{self.scope_id}/{message_id}/delivery_status",
-                                       body=body, secret=self.chat_secret, method="POST")
+        path = f"/v2/origin/custom/{scope_id}/{message_id}/delivery_status"
+        headers = self.prepare_headers(path=path, body=body, secret=chat_secret, method="POST")
 
         response = await self.session_manager.post(
-            urljoin(self.chat_base_url, f"/v2/origin/custom/{self.scope_id}/{message_id}/delivery_status"),
+            urljoin(self.chat_base_url, path),
             headers=headers,
             data=json.dumps(body, separators=(",", ":"))
         )
@@ -312,23 +365,28 @@ class AmoManager:
         # response.raise_for_status()
         return response
 
+    async def get_chat_history(self, source: str, amo_chat_id):
+        scope_id = self._get_scope_id(source)
+        chat_secret = self._get_chat_secret(source)
 
-    async def get_chat_history(self, amo_chat_id):
         body = {
             "offset": 0,
             "limit": 50
         }
 
-        headers = self.prepare_headers(path=f"/v2/origin/custom/{self.scope_id}/chats/{amo_chat_id}/history", body=body, secret=self.chat_secret, method="GET")
+        path = f"/v2/origin/custom/{scope_id}/chats/{amo_chat_id}/history"
+        headers = self.prepare_headers(path=path, body=body, secret=chat_secret, method="GET")
 
         response = await self.session_manager.get(
-            urljoin(self.chat_base_url, f"/v2/origin/custom/{self.scope_id}/chats/{amo_chat_id}/history"),
+            urljoin(self.chat_base_url, path),
             headers=headers,
             data=json.dumps(body, separators=(",", ":"))
         )
 
         # response.raise_for_status()
         return response
+
+    # ---------- static helpers ----------
 
     @staticmethod
     def prepare_headers(path: str, body: dict, secret: str, method: Literal["POST", "GET"]) -> dict:
@@ -373,6 +431,7 @@ class AmoManager:
 
         return "unknown"
 
+
 if __name__ == "__main__":
     from utils.config_reader import ConfigReader
     from utils.session_manager import SessionManager
@@ -382,21 +441,43 @@ if __name__ == "__main__":
 
     amo_manager = AmoManager(
         base_url=config.get("AMO_BASE_URL"),
-        token=config.get("TOKEN_AMO_TELEGRAM"),
+        token_tg=config.get("TOKEN_AMO_TG"),
+        token_vk=config.get("TOKEN_AMO_VK"),
         chat_base_url=config.get("AMO_CHAT_BASE_URL"),
-        scope_id=config.get("AMO_CHAT_SCOPE_ID_TELEGRAM"),
-        bot_id=config.get("AMO_CHAT_BOT_ID_TELEGRAM"),
-        chat_secret=config.get("AMO_CHAT_SECRET_TELEGRAM"),
+        scope_id_tg=config.get("AMO_CHAT_SCOPE_ID_TG"),
+        scope_id_vk=config.get("AMO_CHAT_SCOPE_ID_VK"),
+        bot_id_tg=config.get("AMO_CHAT_BOT_ID_TG"),
+        bot_id_vk=config.get("AMO_CHAT_BOT_ID_VK"),
+        chat_secret_tg=config.get("AMO_CHAT_SECRET_TG"),
+        chat_secret_vk=config.get("AMO_CHAT_SECRET_VK"),
         session_manager=session_manager
     )
 
     async def main():
         await amo_manager.session_manager.init_session()
 
-        not_processed_ids_dict = await amo_manager.get_deals_by_status_safe("not processed")
-        print(not_processed_ids_dict)
+        source = "vk"
 
-        chat_history_response = await amo_manager.get_chat_history(amo_chat_id="4fe08e73-4d6f-41ff-a011-988fedb4826c")
-        print(chat_history_response)
+        create_chat_response = await amo_manager.create_chat(source=source)
+        print(create_chat_response)
+        amo_chat_id = create_chat_response.get("id")
+        contact_id = 60877669
+        connect_chat_response = await amo_manager.connect_chat_to_contact(source=source,
+                                                                          amo_chat_id=amo_chat_id,
+                                                                          contact_id=contact_id)
+        print(f"Connected chat {amo_chat_id} to contact {contact_id}. Response: {connect_chat_response}")
+        import_message_response = await amo_manager.import_message(source=source,
+                                                                   message_type="outgoing",
+                                                                   amo_chat_id=amo_chat_id,
+                                                                   text="ТЕСТ")
+        message_id = import_message_response.get("new_message").get("msgid")
+        await amo_manager.change_delivery_status(source=source,
+                                                 message_id=message_id,
+                                                 status="delivered")
+        print(
+            f"Imported first confirming outgoing message: {import_message_response}.")
+
+        await amo_manager.session_manager.close_session()
+
 
     asyncio.run(main())
