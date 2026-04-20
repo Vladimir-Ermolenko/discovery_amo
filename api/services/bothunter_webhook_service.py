@@ -26,7 +26,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
     lead_name = payload.get("lead_name")
     source = payload.get("source")
 
-    if source == "tg" and user_id == "":
+    if source == "tg" and user_id == "328571405":
         # get not_processed_ids
         try:
             amo_deal_ids_dict = {}
