@@ -9,17 +9,31 @@ from aiohttp.client_exceptions import ClientResponseError
 from pg.models import bothunter_leads_table
 from sqlalchemy import func
 
-from api.core.dependencies import (amo_manager, logger, whatcrm_manager, postgresql_manager, messanger_manager,
-                                   TELEGRAM_ERROR_MESSAGE, TELEGRAM_PRESELECTION_MESSAGE_1, TELEGRAM_PRESELECTION_MESSAGE_2,
-                                   TELEGRAM_POSTSELECTION_MESSAGE_1, TELEGRAM_POSTSELECTION_MESSAGE_2,
-                                   TELEGRAM_LIMIT_EXCEEDED_MESSAGE, TELEGRAM_EMPTY_SELECTION_MESSAGE,
-                                   TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE, TELEGRAM_INVALID_DEPARTURE_MESSAGE,
-                                   AMO_TELEGRAM_BOT_BLOCKED_NOTE)
+from api.core.dependencies import (
+    amo_manager,
+    logger,
+    session_manager,
+    postgresql_manager,
+    messanger_manager,
+    TELEGRAM_ERROR_MESSAGE,
+    TELEGRAM_PRESELECTION_MESSAGE_1,
+    TELEGRAM_PRESELECTION_MESSAGE_2,
+    TELEGRAM_POSTSELECTION_MESSAGE_1,
+    TELEGRAM_POSTSELECTION_MESSAGE_2,
+    TELEGRAM_LIMIT_EXCEEDED_MESSAGE,
+    TELEGRAM_EMPTY_SELECTION_MESSAGE,
+    TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE,
+    TELEGRAM_INVALID_DEPARTURE_MESSAGE,
+    AMO_TELEGRAM_BOT_BLOCKED_NOTE,
+)
 
 
 # ---------- helpers ----------
 
-async def _handle_bot_blocked(source: str, chat_id, user_id, amo_id, already_blocked: bool):
+
+async def _handle_bot_blocked(
+    source: str, chat_id, user_id, amo_id, already_blocked: bool
+):
     """
     Handle the TelegramForbiddenError path: create an AMO note and mark the
     lead blocked in DB if it isn't already. Returns nothing; callers are
@@ -113,17 +127,21 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
 
     # check whether we got quiz info from bothunter or a message after that
     if len(payloads) == 1 and payload.get("event_type") == "quiz_submitted":
-        if not (user_name in amo_deal_ids or phone_number in amo_deal_ids or user_id in amo_deal_ids):
+        if not (
+            user_name in amo_deal_ids
+            or phone_number in amo_deal_ids
+            or user_id in amo_deal_ids
+        ):
             return
 
         amo_id = ""
         deal_name = ""
         for amo_id_key, lead_info in amo_deal_ids_dict.items():
             if (
-                    lead_info.get("phone") == user_name
-                    or lead_info.get("phone") == phone_number
-                    or lead_info.get("telegram_user_id") == user_id
-                    or lead_info.get("vk_user_id") == user_id
+                lead_info.get("phone") == user_name
+                or lead_info.get("phone") == phone_number
+                or lead_info.get("telegram_user_id") == user_id
+                or lead_info.get("vk_user_id") == user_id
             ):
                 amo_id = amo_id_key
                 deal_name = lead_info.get("deal_name")
@@ -131,11 +149,15 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
             return
 
         notes_response = await amo_manager.get_notes(source=source, contact_id=amo_id)
-        notes = notes_response.get("_embedded").get("notes")[0].get("params").get("text")
+        notes = (
+            notes_response.get("_embedded").get("notes")[0].get("params").get("text")
+        )
         logger.info(f"Notes for {amo_id}: {notes}")
 
         # check if we have already created an AMO chat for this user and connected it to AMO contact
-        lead = await postgresql_manager.select_amo_lead(bothunter_leads_table.c.chat_id == int(chat_id))
+        lead = await postgresql_manager.select_amo_lead(
+            bothunter_leads_table.c.chat_id == int(chat_id)
+        )
 
         if not lead:
             create_chat_response = await amo_manager.create_chat(source=source)
@@ -154,16 +176,20 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     contact_id=contact_id,
                     user_id=int(user_id),
                     amo_lead_id=int(amo_id),
-                    source=source
+                    source=source,
                 )
             except RuntimeError as e:
-                logger.error(f"Couldn't insert lead with chat_id: {chat_id} to DB due to this error: {e}.")
+                logger.error(
+                    f"Couldn't insert lead with chat_id: {chat_id} to DB due to this error: {e}."
+                )
 
             logger.info(f"Added lead with chat_id: {chat_id} to DB")
             connect_chat_response = await amo_manager.connect_chat_to_contact(
                 source=source, amo_chat_id=amo_chat_id, contact_id=contact_id
             )
-            logger.info(f"Connected chat {amo_chat_id} to contact {contact_id}. Response: {connect_chat_response}")
+            logger.info(
+                f"Connected chat {amo_chat_id} to contact {contact_id}. Response: {connect_chat_response}"
+            )
         else:
             logger.info(f"Lead for chat_id {chat_id} already exists")
             amo_chat_id = str(lead["amo_chat_id"])
@@ -173,10 +199,10 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
             f"Sending request to get selection params: chat_id: {chat_id}, text: {notes}."
         )
 
-        params = await whatcrm_manager.session_manager.post(
+        params = await session_manager.post(
             "https://discovery-amo.ru/get_params",
             json={"text": notes},
-            timeout=ClientTimeout(total=30)
+            timeout=ClientTimeout(total=30),
         )
         logger.info(f"Got params for chat_id {chat_id}: {params}")
 
@@ -185,8 +211,12 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
         logger.info(f"Message to send: {message}")
 
         try:
-            await messanger_manager.send_message(chat_id=chat_id, text=message, source=source)
-            import_message_response = await _mirror_outgoing_to_amo(source, amo_chat_id, message)
+            await messanger_manager.send_message(
+                chat_id=chat_id, text=message, source=source
+            )
+            import_message_response = await _mirror_outgoing_to_amo(
+                source, amo_chat_id, message
+            )
             logger.info(
                 f"Imported first confirming outgoing message: {import_message_response}, user id: {user_id}"
             )
@@ -201,9 +231,13 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
 
     # we have more than one payload only if it is batch of new_message events
     else:
-        lead = await postgresql_manager.select_amo_lead(bothunter_leads_table.c.chat_id == int(chat_id))
+        lead = await postgresql_manager.select_amo_lead(
+            bothunter_leads_table.c.chat_id == int(chat_id)
+        )
         if not lead:
-            logger.error(f"Got a new_message event from BotHunter lead we don't have in DB: {chat_id}")
+            logger.error(
+                f"Got a new_message event from BotHunter lead we don't have in DB: {chat_id}"
+            )
             return
 
         amo_chat_id = str(lead["amo_chat_id"])
@@ -222,30 +256,43 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 f"Imported incoming message: {import_message_response}, message text: {message_content}, user id: {user_id}"
             )
 
-        if not (user_name in amo_deal_ids or phone_number in amo_deal_ids or user_id in amo_deal_ids):
+        if not (
+            user_name in amo_deal_ids
+            or phone_number in amo_deal_ids
+            or user_id in amo_deal_ids
+        ):
             return
 
         amo_id = ""
         deal_name = ""
         for amo_id_key, lead_info in amo_deal_ids_dict.items():
             if (
-                    lead_info.get("phone") == user_name
-                    or lead_info.get("phone") == phone_number
-                    or lead_info.get("telegram_user_id") == user_id
-                    or lead_info.get("vk_user_id") == user_id
+                lead_info.get("phone") == user_name
+                or lead_info.get("phone") == phone_number
+                or lead_info.get("telegram_user_id") == user_id
+                or lead_info.get("vk_user_id") == user_id
             ):
                 amo_id = amo_id_key
                 deal_name = lead_info.get("deal_name")
         if not amo_id or deal_name.lower().find("лид с рассылки") != -1:
             return
 
-        if selection_last_timestamp is not None and datetime.now(timezone.utc) - timedelta(hours=24) > selection_last_timestamp:
-            logger.info(f"Last selection for user with chat_id {chat_id} was sent more than 24 hours ago")
+        if (
+            selection_last_timestamp is not None
+            and datetime.now(timezone.utc) - timedelta(hours=24)
+            > selection_last_timestamp
+        ):
+            logger.info(
+                f"Last selection for user with chat_id {chat_id} was sent more than 24 hours ago"
+            )
 
             try:
                 update_resulting_row = await postgresql_manager.update_amo_lead(
                     condition=bothunter_leads_table.c.chat_id == int(chat_id),
-                    update_values_dict={"selections_num": 0, "selection_last_timestamp": None},
+                    update_values_dict={
+                        "selections_num": 0,
+                        "selection_last_timestamp": None,
+                    },
                 )
                 if update_resulting_row:
                     selections_num = update_resulting_row.get("selections_num")
@@ -255,7 +302,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         f"and last timestamp (current value: {last_ts}) for user with chat_id: {chat_id}"
                     )
                 else:
-                    logger.warning(f"No lead row matched when resetting selection counters for chat_id: {chat_id}")
+                    logger.warning(
+                        f"No lead row matched when resetting selection counters for chat_id: {chat_id}"
+                    )
             except RuntimeError as e:
                 logger.error(
                     f"Couldn't reset selection num and timestamp: {chat_id} in DB due to this error: {e}."
@@ -263,10 +312,14 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
 
         else:
             if selections_num >= 3:
-                logger.info(f"Trying to send limit exceeded message to lead with user id: {user_id}")
+                logger.info(
+                    f"Trying to send limit exceeded message to lead with user id: {user_id}"
+                )
                 try:
                     await messanger_manager.send_message(
-                        chat_id=chat_id, text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE, source=source
+                        chat_id=chat_id,
+                        text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE,
+                        source=source,
                     )
                     import_message_response = await _mirror_outgoing_to_amo(
                         source, amo_chat_id, TELEGRAM_LIMIT_EXCEEDED_MESSAGE
@@ -278,11 +331,13 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     await amo_manager.move_deal(
                         source=source, lead_id=amo_id, status_id_to_move=74710254
                     )
-                    logger.info(f"Moved lead: {amo_id} to \"in progress\".")
+                    logger.info(f'Moved lead: {amo_id} to "in progress".')
                     return
                 except TelegramForbiddenError as e:
                     logger.error(f"TelegramForbiddenError details: {e}")
-                    await _handle_bot_blocked(source, chat_id, user_id, amo_id, lead["blocked"])
+                    await _handle_bot_blocked(
+                        source, chat_id, user_id, amo_id, lead["blocked"]
+                    )
                     return
                 except TimeoutError as e:
                     logger.error(
@@ -290,8 +345,12 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     )
                     return
 
-        chat_history_response = await amo_manager.get_chat_history(source=source, amo_chat_id=amo_chat_id)
-        chat_history_sorted = sorted(chat_history_response["messages"], key=lambda x: x["timestamp"])
+        chat_history_response = await amo_manager.get_chat_history(
+            source=source, amo_chat_id=amo_chat_id
+        )
+        chat_history_sorted = sorted(
+            chat_history_response["messages"], key=lambda x: x["timestamp"]
+        )
         messages_history_for_answer = []
         messages_history_for_selection = ""
         confirmed = 0
@@ -300,49 +359,84 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
             message_text = message.get("message").get("text")
             if message_text != TELEGRAM_ERROR_MESSAGE:
                 if message.get("sender").get("id") != bot_id:
-                    messages_history_for_answer.append({"role": "user", "text": message_text})
+                    messages_history_for_answer.append(
+                        {"role": "user", "text": message_text}
+                    )
                 else:
                     # rebuild previous selection messages to not include all data
-                    if message_text.lower().find("вот подборка туров по вашему запросу") != -1:
+                    if (
+                        message_text.lower().find(
+                            "вот подборка туров по вашему запросу"
+                        )
+                        != -1
+                    ):
                         message_text = "Вот подборка туров по вашему запросу..."
                         confirmed = 0
-                    elif message_text.lower().find("на конкретную дату, к сожалению, нет рейсов, поэтому") != -1:
+                    elif (
+                        message_text.lower().find(
+                            "на конкретную дату, к сожалению, нет рейсов, поэтому"
+                        )
+                        != -1
+                    ):
                         message_text = "Вот подборка туров по вашему запросу..."
                         confirmed = 0
-                    elif message_text.lower().find(
-                            "к сожалению, не удалось сформировать ссылку на подборку. отправляю") != -1:
+                    elif (
+                        message_text.lower().find(
+                            "к сожалению, не удалось сформировать ссылку на подборку. отправляю"
+                        )
+                        != -1
+                    ):
                         message_text = "Вот подборка туров по вашему запросу..."
                         confirmed = 0
-                    elif message_text.lower().find("следующим сообщением") != -1 or message_text.lower().find("ищу. ниже отправлю") != -1:
+                    elif (
+                        message_text.lower().find("следующим сообщением") != -1
+                        or message_text.lower().find("ищу. ниже отправлю") != -1
+                    ):
                         message_text = "Следующим сообщением отправлю вам предварительную подборку..."
                         confirmed = 1
-                    elif message_text.lower().find("буду ждать от вас обратной связи") != -1:
+                    elif (
+                        message_text.lower().find("буду ждать от вас обратной связи")
+                        != -1
+                    ):
                         message_text = "Буду ждать от Вас обратной связи."
                         confirmed = 0
 
-                    messages_history_for_answer.append({
-                        "role": "assistant",
-                        "text": json.dumps(
-                            {"next_message": message_text, "confirmed": int(confirmed)},
-                            ensure_ascii=False,
-                        ),
-                    })
+                    messages_history_for_answer.append(
+                        {
+                            "role": "assistant",
+                            "text": json.dumps(
+                                {
+                                    "next_message": message_text,
+                                    "confirmed": int(confirmed),
+                                },
+                                ensure_ascii=False,
+                            ),
+                        }
+                    )
 
                 messages_history_for_selection += message_text + "\n"
 
         messages_history_for_selection += "\nминималка"
 
         try:
-            messages_history_for_request = chatgpt_manager.build_messages(messages_history_for_answer)
+            messages_history_for_request = chatgpt_manager.build_messages(
+                messages_history_for_answer
+            )
             cgpt_response_data = await chatgpt_manager.send_request(
-                session=whatcrm_manager.session_manager.session,
+                session=session_manager.session,
                 messages=messages_history_for_request,
             )
-            cgpt_response_processed = chatgpt_manager.preprocess_for_sending(cgpt_response_data)
+            cgpt_response_processed = chatgpt_manager.preprocess_for_sending(
+                cgpt_response_data
+            )
             logger.info(f"Preprocessed ChatGPT response: {cgpt_response_processed}")
-            if '`' in cgpt_response_processed:
-                logger.info(f"ChatGPT response seems like incorrect JSON. Trying to fix.")
-                cgpt_response_processed = cgpt_response_processed.replace("`", "").replace("json ", "")
+            if "`" in cgpt_response_processed:
+                logger.info(
+                    f"ChatGPT response seems like incorrect JSON. Trying to fix."
+                )
+                cgpt_response_processed = cgpt_response_processed.replace(
+                    "`", ""
+                ).replace("json ", "")
 
             cgpt_response = json.loads(cgpt_response_processed)
         except (KeyError, json.decoder.JSONDecodeError) as e:
@@ -361,7 +455,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 return
             except TelegramForbiddenError as tg_err:
                 logger.error(f"TelegramForbiddenError details: {tg_err}")
-                await _handle_bot_blocked(source, chat_id, user_id, amo_id, lead["blocked"])
+                await _handle_bot_blocked(
+                    source, chat_id, user_id, amo_id, lead["blocked"]
+                )
                 return
             except TimeoutError as te:
                 logger.error(
@@ -378,14 +474,20 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 else:
                     answer = TELEGRAM_PRESELECTION_MESSAGE_2
             try:
-                await messanger_manager.send_message(chat_id=chat_id, text=answer, source=source)
-                import_message_response = await _mirror_outgoing_to_amo(source, amo_chat_id, answer)
+                await messanger_manager.send_message(
+                    chat_id=chat_id, text=answer, source=source
+                )
+                import_message_response = await _mirror_outgoing_to_amo(
+                    source, amo_chat_id, answer
+                )
                 logger.info(
                     f"Imported outgoing preselection message: {import_message_response}, user id: {user_id}"
                 )
             except TelegramForbiddenError as e:
                 logger.error(f"TelegramForbiddenError details: {e}")
-                await _handle_bot_blocked(source, chat_id, user_id, amo_id, lead["blocked"])
+                await _handle_bot_blocked(
+                    source, chat_id, user_id, amo_id, lead["blocked"]
+                )
                 return
             except TimeoutError as e:
                 logger.error(
@@ -399,9 +501,13 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     f"{json.dumps({'type': 'get_selection', 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
                 )
 
-                response_json = await whatcrm_manager.session_manager.run_job(
+                response_json = await session_manager.run_job(
                     url="https://discovery-amo.ru/build_selection",
-                    payload={"type": "get_selection", "text": messages_history_for_selection},
+                    payload={
+                        "type": "get_selection",
+                        "text": messages_history_for_selection,
+                    },
+                    timeout=240,
                 )
                 selection_text = response_json.get("selection")
 
@@ -429,11 +535,13 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         await amo_manager.move_deal(
                             source=source, lead_id=amo_id, status_id_to_move=74710254
                         )
-                        logger.info(f"Moved lead: {amo_id} to \"in progress\".")
+                        logger.info(f'Moved lead: {amo_id} to "in progress".')
                         return
                     except TelegramForbiddenError as e:
                         logger.error(f"TelegramForbiddenError details: {e}")
-                        await _handle_bot_blocked(source, chat_id, user_id, amo_id, lead["blocked"])
+                        await _handle_bot_blocked(
+                            source, chat_id, user_id, amo_id, lead["blocked"]
+                        )
                         return
                     except TimeoutError as e:
                         logger.error(
@@ -447,7 +555,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     )
                 except TelegramForbiddenError as e:
                     logger.error(f"TelegramForbiddenError details: {e}")
-                    await _handle_bot_blocked(source, chat_id, user_id, amo_id, lead["blocked"])
+                    await _handle_bot_blocked(
+                        source, chat_id, user_id, amo_id, lead["blocked"]
+                    )
                     return
                 except TimeoutError as e:
                     logger.error(
@@ -459,7 +569,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     update_resulting_row = await postgresql_manager.update_amo_lead(
                         condition=bothunter_leads_table.c.chat_id == int(chat_id),
                         update_values_dict={
-                            "selections_num": bothunter_leads_table.c.selections_num + 1,
+                            "selections_num": bothunter_leads_table.c.selections_num
+                            + 1,
                             "selection_last_timestamp": func.now(),
                         },
                     )
@@ -471,7 +582,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             f"for user with chat_id: {chat_id}"
                         )
                     else:
-                        logger.warning(f"No lead row matched when incrementing selection counters for chat_id: {chat_id}")
+                        logger.warning(
+                            f"No lead row matched when incrementing selection counters for chat_id: {chat_id}"
+                        )
                 except RuntimeError as e:
                     logger.error(
                         f"Couldn't update selection num and timestamp: {chat_id} in DB due to this error: {e}."
@@ -491,7 +604,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 elif amo_id in processed_by_bot_ids_dict.keys():
                     logger.info(f"Lead: {amo_id} already in processed by bot")
                 else:
-                    logger.info(f"Somehow lead: {amo_id} is not in not processed and not in processed by bot")
+                    logger.info(
+                        f"Somehow lead: {amo_id} is not in not processed and not in processed by bot"
+                    )
 
                 await asyncio.sleep(10)
                 if selections_num == 1:  # we send first reminder after first selection
@@ -499,14 +614,20 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 else:
                     reminder = TELEGRAM_POSTSELECTION_MESSAGE_2
                 try:
-                    await messanger_manager.send_message(chat_id=chat_id, text=reminder, source=source)
-                    import_message_response = await _mirror_outgoing_to_amo(source, amo_chat_id, reminder)
+                    await messanger_manager.send_message(
+                        chat_id=chat_id, text=reminder, source=source
+                    )
+                    import_message_response = await _mirror_outgoing_to_amo(
+                        source, amo_chat_id, reminder
+                    )
                     logger.info(
                         f"Imported outgoing message with reminder: {import_message_response}, user_id: {user_id}"
                     )
                 except TelegramForbiddenError as e:
                     logger.error(f"TelegramForbiddenError details: {e}")
-                    await _handle_bot_blocked(source, chat_id, user_id, amo_id, lead["blocked"])
+                    await _handle_bot_blocked(
+                        source, chat_id, user_id, amo_id, lead["blocked"]
+                    )
                     return
                 except TimeoutError as e:
                     logger.error(
@@ -514,7 +635,13 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     )
                     return
 
-            except (ClientResponseError, TimeoutError, RuntimeError, ValueError, ConnectionError) as e:
+            except (
+                ClientResponseError,
+                TimeoutError,
+                RuntimeError,
+                ValueError,
+                ConnectionError,
+            ) as e:
                 if isinstance(e, ClientResponseError):
                     logger.error("HTTP error while calling discovery", exc_info=True)
                 elif isinstance(e, TimeoutError):
@@ -524,7 +651,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         f"Caught ConnectionError: {e}. Most probably there is a problem on a selection service side."
                     )
                 elif isinstance(e, ValueError):
-                    logger.error(f"Caught ValueError: {e}. Most probably provided wrong job_id.")
+                    logger.error(
+                        f"Caught ValueError: {e}. Most probably provided wrong job_id."
+                    )
                 elif isinstance(e, RuntimeError):
                     logger.error(
                         f"Caught RuntimeError: {e}. Most probably got unexpected error status from selection service"
@@ -544,7 +673,9 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     )
                 except TelegramForbiddenError as tg_err:
                     logger.error(f"TelegramForbiddenError details: {tg_err}")
-                    await _handle_bot_blocked(source, chat_id, user_id, amo_id, lead["blocked"])
+                    await _handle_bot_blocked(
+                        source, chat_id, user_id, amo_id, lead["blocked"]
+                    )
                     return
                 except TimeoutError as te:
                     logger.error(
@@ -554,14 +685,20 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
 
         else:
             try:
-                await messanger_manager.send_message(chat_id=chat_id, text=answer, source=source)
-                import_message_response = await _mirror_outgoing_to_amo(source, amo_chat_id, answer)
+                await messanger_manager.send_message(
+                    chat_id=chat_id, text=answer, source=source
+                )
+                import_message_response = await _mirror_outgoing_to_amo(
+                    source, amo_chat_id, answer
+                )
                 logger.info(
                     f"Imported outgoing message: {import_message_response}, message text: {answer}, user_id: {user_id}"
                 )
             except TelegramForbiddenError as e:
                 logger.error(f"TelegramForbiddenError details: {e}")
-                await _handle_bot_blocked(source, chat_id, user_id, amo_id, lead["blocked"])
+                await _handle_bot_blocked(
+                    source, chat_id, user_id, amo_id, lead["blocked"]
+                )
                 return
             except TimeoutError as e:
                 logger.error(
@@ -571,10 +708,13 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
 
 
 if __name__ == "__main__":
+
     async def main():
         await amo_manager.session_manager.init_session()
 
-        deals = await amo_manager.get_deals_by_status_safe(source="tg", status="not processed")
+        deals = await amo_manager.get_deals_by_status_safe(
+            source="tg", status="not processed"
+        )
         print(deals)
 
         await amo_manager.session_manager.close_session()

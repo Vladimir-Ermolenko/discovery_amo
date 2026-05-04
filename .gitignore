@@ -4,3 +4,5 @@ api/core/config.yaml
 test*
 logs
 example*
+__pycache__/
+*.pyc

@@ -1,19 +1,28 @@
 import random
 
-from telegram.telegram_manager import TelegramManager
-from vk_manager.vk_manager import VkManager
+from messanger_manager.telegram_manager.telegram_manager import TelegramManager
+from messanger_manager.vk_manager.vk_manager import VkManager
+from messanger_manager.max_manager.max_manager import MaxManager
 
 
 class MessangerManager:
-    def __init__(self, telegram_manger: TelegramManager, vk_manager: VkManager):
+    def __init__(
+        self,
+        telegram_manger: TelegramManager,
+        vk_manager: VkManager,
+        max_manager: MaxManager,
+    ):
         self.telegram_manger = telegram_manger
         self.vk_manager = vk_manager
+        self.max_manager = max_manager
 
     async def send_message(self, chat_id: int, text: str, source: str):
-        if source == 'tg':
+        if source == "tg":
             await self.telegram_manger.bot.send_message(chat_id=chat_id, text=text)
-        elif source == 'vk':
+        elif source == "vk":
             await self.vk_manager.send_message(peer_id=chat_id, text=text)
+        elif source == "max":
+            await self.max_manager.send_message(peer_id=chat_id, text=text)
 
     @staticmethod
     def construct_greeting_message(params):
@@ -39,11 +48,16 @@ class MessangerManager:
             "date_to": date_to,
             "nights_from": nights_from,
             "nights_to": nights_to,
-            "adults": adults
+            "adults": adults,
         }
-        if list(necessary_params_dict.values()).count(None) != len(necessary_params_dict):
+        if list(necessary_params_dict.values()).count(None) != len(
+            necessary_params_dict
+        ):
             message_starts = ["Готово!", "Всё собрала!", "Всё получилось!"]
-            message = message_starts[random.randint(0, len(message_starts) - 1)] + "\nНапомню, меня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.\n\nДавайте убедимся, что я все записала верно, чтобы мы точно подобрали то, что вам нужно."
+            message = (
+                message_starts[random.randint(0, len(message_starts) - 1)]
+                + "\nНапомню, меня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery.\n\nДавайте убедимся, что я все записала верно, чтобы мы точно подобрали то, что вам нужно."
+            )
 
             message += "\nВас интересует тур:"
 

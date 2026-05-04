@@ -12,18 +12,22 @@ from aiohttp.client_exceptions import ClientResponseError
 
 
 class AmoManager:
-    def __init__(self, base_url, token_tg, token_vk, chat_base_url, scope_id_tg, scope_id_vk, bot_id_tg, bot_id_vk, chat_secret_tg, chat_secret_vk, session_manager):
+    def __init__(self, base_url, token_tg, token_vk, token_max, chat_base_url, scope_id_tg, scope_id_vk, scope_id_max, bot_id_tg, bot_id_vk, bot_id_max, chat_secret_tg, chat_secret_vk, chat_secret_max, session_manager):
         self.base_url = base_url
         self.chat_base_url = chat_base_url
 
         self.token_tg = token_tg
         self.token_vk = token_vk
+        self.token_max = token_max
         self.scope_id_tg = scope_id_tg
         self.scope_id_vk = scope_id_vk
+        self.scope_id_max = scope_id_max
         self.bot_id_tg = bot_id_tg
         self.bot_id_vk = bot_id_vk
+        self.bot_id_max = bot_id_max
         self.chat_secret_tg = chat_secret_tg
         self.chat_secret_vk = chat_secret_vk
+        self.chat_secret_max = chat_secret_max
 
         self.session_manager = session_manager
         self.headers_tg = {
@@ -34,6 +38,10 @@ class AmoManager:
             "Authorization": f"Bearer {token_vk}",
             "Content-Type": "application/json"
         }
+        self.headers_max = {
+            "Authorization": f"Bearer {token_max}",
+            "Content-Type": "application/json"
+        }
 
     # ---------- source resolution helpers ----------
 
@@ -42,28 +50,36 @@ class AmoManager:
             return self.headers_tg
         elif source == "vk":
             return self.headers_vk
-        raise ValueError(f"Unknown source: {source!r}. Expected 'tg' or 'vk'.")
+        elif source == "max":
+            return self.headers_max
+        raise ValueError(f"Unknown source: {source!r}. Expected 'tg', 'vk', or 'max'.")
 
     def _get_scope_id(self, source: str) -> str:
         if source == "tg":
             return self.scope_id_tg
         elif source == "vk":
             return self.scope_id_vk
-        raise ValueError(f"Unknown source: {source!r}. Expected 'tg' or 'vk'.")
+        elif source == "max":
+            return self.scope_id_max
+        raise ValueError(f"Unknown source: {source!r}. Expected 'tg', 'vk', or 'max'.")
 
     def _get_bot_id(self, source: str) -> str:
         if source == "tg":
             return self.bot_id_tg
         elif source == "vk":
             return self.bot_id_vk
-        raise ValueError(f"Unknown source: {source!r}. Expected 'tg' or 'vk'.")
+        elif source == "max":
+            return self.bot_id_max
+        raise ValueError(f"Unknown source: {source!r}. Expected 'tg', 'vk', or 'max'.")
 
     def _get_chat_secret(self, source: str) -> str:
         if source == "tg":
             return self.chat_secret_tg
         elif source == "vk":
             return self.chat_secret_vk
-        raise ValueError(f"Unknown source: {source!r}. Expected 'tg' or 'vk'.")
+        elif source == "max":
+            return self.chat_secret_max
+        raise ValueError(f"Unknown source: {source!r}. Expected 'tg', 'vk', or 'max'.")
 
     # ---------- REST API (base_url) methods ----------
 
