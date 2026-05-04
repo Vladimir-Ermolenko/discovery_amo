@@ -116,6 +116,8 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 amo_deal_ids.append(lead_info.get("telegram_user_id"))
             if lead_info.get("vk_user_id"):
                 amo_deal_ids.append(lead_info.get("vk_user_id"))
+            if lead_info.get("max_user_id"):
+                amo_deal_ids.append(lead_info.get("max_user_id"))
 
         logger.info(f"AMO ids search result: {' '.join(amo_deal_ids)}")
     except ClientResponseError as e:
@@ -142,6 +144,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 or lead_info.get("phone") == phone_number
                 or lead_info.get("telegram_user_id") == user_id
                 or lead_info.get("vk_user_id") == user_id
+                or lead_info.get("max_user_id") == user_id
             ):
                 amo_id = amo_id_key
                 deal_name = lead_info.get("deal_name")
@@ -271,6 +274,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 or lead_info.get("phone") == phone_number
                 or lead_info.get("telegram_user_id") == user_id
                 or lead_info.get("vk_user_id") == user_id
+                or lead_info.get("max_user_id") == user_id
             ):
                 amo_id = amo_id_key
                 deal_name = lead_info.get("deal_name")
