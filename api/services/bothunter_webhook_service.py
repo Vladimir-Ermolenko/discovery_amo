@@ -539,15 +539,15 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     if not any("ДЕТИ" in note for note in notes):
                         ages_str = ", ".join(str(a) for a in child_ages if a)
                         note_text = (
-                            f"ДЕТИ\nколичество: {children_num},\nвозраст: {ages_str}"
+                            f"ДЕТИ\nколичество: {children_num}\nвозраст: {ages_str}"
                         )
-
                         await amo_manager.create_note(
                             source=source,
                             entity_type="leads",
                             entity_id=amo_id,
                             note=note_text,
                         )
+                        logger.info(f"Added children note for {amo_id}: {notes}")
 
                 if not selection_text:
                     empty_reason = response_json.get("reason")
