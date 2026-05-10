@@ -514,6 +514,40 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                     timeout=240,
                 )
                 selection_text = response_json.get("selection")
+                # add getting selection params and addind children to AMO
+                selection_params = response_json.get("params_processed") or {}
+                api_params = selection_params.get("api_params") or {}
+                children_num = api_params.get("child")
+                child_ages = [
+                    api_params.get("child_age_1"),
+                    api_params.get("child_age_2"),
+                    api_params.get("child_age_3"),
+                ]
+                if isinstance(children_num, int) and children_num > 0:
+                    logger.info(
+                        f"Got children in request for lead with user id: {user_id}. Checking notes."
+                    )
+                    notes_response = await amo_manager.get_notes(
+                        source=source, contact_id=amo_id
+                    )
+                    notes_list = (notes_response.get("_embedded") or {}).get(
+                        "notes"
+                    ) or []
+                    notes = [n.get("params", {}).get("text", "") for n in notes_list]
+                    logger.info(f"Notes for {amo_id}: {notes}")
+
+                    if not any("ДЕТИ" in note for note in notes):
+                        ages_str = ", ".join(str(a) for a in child_ages if a)
+                        note_text = (
+                            f"ДЕТИ\nколичество: {children_num},\nвозраст: {ages_str}"
+                        )
+
+                        await amo_manager.create_note(
+                            source=source,
+                            entity_type="leads",
+                            entity_id=amo_id,
+                            note=note_text,
+                        )
 
                 if not selection_text:
                     empty_reason = response_json.get("reason")
