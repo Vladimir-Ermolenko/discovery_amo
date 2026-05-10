@@ -1,10 +1,13 @@
 from aiogram import Bot, Dispatcher
+from aiogram.client.telegram import TelegramAPIServer
+from aiogram.client.session.aiohttp import AiohttpSession
 from aiogram.types import Message
 
 
 class TelegramManager:
-    def __init__(self, token: str):
-        self.bot = Bot(token=token)
+    def __init__(self, token: str, worker_url: str):
+        session = AiohttpSession(api=TelegramAPIServer.from_base(worker_url))
+        self.bot = Bot(token=token, session=session)
         self.dp = Dispatcher()
         self.update_id = None
 

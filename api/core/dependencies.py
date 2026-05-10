@@ -15,7 +15,9 @@ from messanger_manager.max_manager.max_manager import MaxManager
 
 config = ConfigReader(config_rel_path="api/core/config.yaml").get_config()
 
-logger = LoggingConfigurator.get_logger(log_rel_path=config.get("LOG_REL_PATH"), log_file_name="info.log")
+logger = LoggingConfigurator.get_logger(
+    log_rel_path=config.get("LOG_REL_PATH"), log_file_name="info.log"
+)
 logging.getLogger("apscheduler").setLevel(logging.WARNING)
 
 session_manager = SessionManager()
@@ -29,6 +31,7 @@ def create_chatgpt_manager() -> ChatGPTManager:
         personality=config.get("CHATGPT_PERSONALITY"),
         instructions=config.get("CHATGPT_INSTRUCTIONS_BOTHUNTER"),
     )
+
 
 amo_manager = AmoManager(
     base_url=config.get("AMO_BASE_URL"),
@@ -45,10 +48,11 @@ amo_manager = AmoManager(
     chat_secret_tg=config.get("AMO_CHAT_SECRET_TELEGRAM"),
     chat_secret_vk=config.get("AMO_CHAT_SECRET_VK"),
     chat_secret_max=config.get("AMO_CHAT_SECRET_MAX"),
-    session_manager=session_manager
+    session_manager=session_manager,
 )
 telegram_manager = TelegramManager(
-    token=config.get("BOTHUNTER_TELEGRAM_TOKEN")
+    token=config.get("BOTHUNTER_TELEGRAM_TOKEN"),
+    worker_url=config.get("WORKER_URL"),
 )
 vk_manager = VkManager(
     token=config.get("BOTHUNTER_VK_TOKEN"),
@@ -81,6 +85,8 @@ TELEGRAM_EMPTY_SELECTION_MESSAGE = config.get("TELEGRAM_EMPTY_SELECTION_MESSAGE"
 
 TELEGRAM_INVALID_DEPARTURE_MESSAGE = config.get("TELEGRAM_INVALID_DEPARTURE_MESSAGE")
 
-TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE = config.get("TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE")
+TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE = config.get(
+    "TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE"
+)
 
 AMO_TELEGRAM_BOT_BLOCKED_NOTE = config.get("AMO_TELEGRAM_BOT_BLOCKED_NOTE")
