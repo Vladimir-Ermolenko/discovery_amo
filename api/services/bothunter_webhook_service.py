@@ -534,7 +534,6 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                         "notes"
                     ) or []
                     notes = [n.get("params", {}).get("text", "") for n in notes_list]
-                    logger.info(f"Notes for {amo_id}: {notes}")
 
                     if not any("ДЕТИ" in note for note in notes):
                         ages_str = ", ".join(str(a) for a in child_ages if a)
@@ -547,7 +546,11 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                             entity_id=amo_id,
                             note=note_text,
                         )
-                        logger.info(f"Added children note for {amo_id}: {notes}")
+                        logger.info(f"Added children note for {amo_id}: {note_text}")
+                    else:
+                        logger.info(
+                            f"Already have a note with children info for {amo_id}"
+                        )
 
                 if not selection_text:
                     empty_reason = response_json.get("reason")
