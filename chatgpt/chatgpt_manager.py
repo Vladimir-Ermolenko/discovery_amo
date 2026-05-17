@@ -1,9 +1,10 @@
 import asyncio
 import aiohttp
 import json
+from typing import Any
 
 class ChatGPTManager:
-    def __init__(self, url, org_key, api_key, personality, instructions):
+    def __init__(self, url: str, org_key: str, api_key: str, personality: str, instructions: str):
         self.url = url
         self.headers = {
             "Authorization": f"Bearer {api_key}",
@@ -19,7 +20,7 @@ class ChatGPTManager:
             ],
         }
 
-    def build_messages(self, crm_messages: list[dict]) -> list[dict]:
+    def build_messages(self, crm_messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """
         crm_messages example:
         [
@@ -37,7 +38,8 @@ class ChatGPTManager:
 
         return messages
 
-    async def send_request(self, session, messages):
+    async def send_request(self, session: aiohttp.ClientSession | None, messages: list[dict[str, Any]]) -> Any:
+        assert session is not None
         payload = {
             "model": "gpt-4o",
             "messages": messages,
@@ -58,9 +60,9 @@ class ChatGPTManager:
                 return response  # combine chunks into full response
         except asyncio.TimeoutError:
             return "timeout"
-        except aiohttp.ClientError as e:
+        except aiohttp.ClientError:
             return "error"
 
     @staticmethod
-    def preprocess_for_sending(cgpt_response):
+    def preprocess_for_sending(cgpt_response: Any) -> str:
         return cgpt_response["choices"][0]["message"]["content"]

@@ -1,10 +1,13 @@
 import json
 import asyncio
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from aiogram.exceptions import TelegramForbiddenError
 from aiohttp import ClientTimeout
 from aiohttp.client_exceptions import ClientResponseError
+
+from chatgpt.chatgpt_manager import ChatGPTManager
 
 from pg.models import bothunter_leads_table
 from sqlalchemy import func
@@ -85,14 +88,16 @@ async def _mirror_outgoing_to_amo(source: str, amo_chat_id: str, text: str):
 
 
 # chatgpt_manager is needed only for "new_message" events
-async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
+async def process_webhook_bothunter(
+    payloads: list[dict[str, Any]], chatgpt_manager: ChatGPTManager | None = None
+) -> None:
     payload = payloads[0]
-    user_name = payload.get("user_name")
-    chat_id = payload.get("chat_id")
-    user_id = payload.get("user_id")
-    phone_number = payload.get("phone_number").replace("+", "")
-    lead_name = payload.get("lead_name")
-    source = payload.get("source")
+    user_name = payload["user_name"]
+    chat_id = payload["chat_id"]
+    user_id = payload["user_id"]
+    phone_number = payload["phone_number"].replace("+", "")
+    lead_name = payload["lead_name"]
+    source = payload["source"]
 
     # get not_processed_ids
     try:
@@ -147,7 +152,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 or lead_info.get("max_user_id") == user_id
             ):
                 amo_id = amo_id_key
-                deal_name = lead_info.get("deal_name")
+                deal_name = lead_info.get("deal_name") or ""
         if not amo_id or deal_name.lower().find("лид с рассылки") != -1:
             return
 
@@ -167,7 +172,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
             logger.info(f"Created chat for {chat_id}: {create_chat_response}")
 
             amo_chat_id = create_chat_response.get("id")
-            contact_id = amo_deal_ids_dict.get(amo_id).get("contact_id")
+            contact_id = amo_deal_ids_dict[amo_id]["contact_id"]
             blocked_from_db = False
             try:
                 await postgresql_manager.insert_amo_lead(
@@ -248,7 +253,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
         selection_last_timestamp = lead["selection_last_timestamp"]
 
         for payload in payloads:
-            message_content = payload.get("text")
+            message_content = payload["text"]
             import_message_response = await amo_manager.import_message(
                 source=source,
                 message_type="incoming",
@@ -277,7 +282,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
                 or lead_info.get("max_user_id") == user_id
             ):
                 amo_id = amo_id_key
-                deal_name = lead_info.get("deal_name")
+                deal_name = lead_info.get("deal_name") or ""
         if not amo_id or deal_name.lower().find("лид с рассылки") != -1:
             return
 
@@ -422,6 +427,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
 
         messages_history_for_selection += "\nминималка"
 
+        assert chatgpt_manager is not None
         try:
             messages_history_for_request = chatgpt_manager.build_messages(
                 messages_history_for_answer
@@ -436,7 +442,7 @@ async def process_webhook_bothunter(payloads: list[dict], chatgpt_manager=None):
             logger.info(f"Preprocessed ChatGPT response: {cgpt_response_processed}")
             if "`" in cgpt_response_processed:
                 logger.info(
-                    f"ChatGPT response seems like incorrect JSON. Trying to fix."
+                    "ChatGPT response seems like incorrect JSON. Trying to fix."
                 )
                 cgpt_response_processed = cgpt_response_processed.replace(
                     "`", ""

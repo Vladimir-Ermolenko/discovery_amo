@@ -1,8 +1,10 @@
+from typing import Any
+
 from pg.models import bothunter_leads_table
 
 from api.core.dependencies import logger, messanger_manager, amo_manager, postgresql_manager, AMO_TELEGRAM_BOT_BLOCKED_NOTE
 
-SOURCE = "max"
+SOURCE: str = "max"
 
 # TODO: replace with the Max-specific "user blocked bot" exception once known.
 # RuntimeError is raised by MaxManager on any API error, so this also fires for
@@ -10,10 +12,10 @@ SOURCE = "max"
 BotBlockedError = RuntimeError
 
 
-async def process_webhook_amo_max(payload: dict):
-    amo_chat_id = payload.get("message").get("conversation").get("id")
-    message_text = payload.get("message").get("message").get("text")
-    message_id = payload.get("message").get("message").get("id")
+async def process_webhook_amo_max(payload: dict[str, Any]) -> None:
+    amo_chat_id = payload["message"]["conversation"]["id"]
+    message_text = payload["message"]["message"]["text"]
+    message_id = payload["message"]["message"]["id"]
 
     lead = await postgresql_manager.select_amo_lead(bothunter_leads_table.c.amo_chat_id == amo_chat_id)
     if not lead:

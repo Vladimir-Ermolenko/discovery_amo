@@ -1,29 +1,25 @@
 import asyncio
 import time
+from typing import Any
 from aiohttp import ClientSession, ClientTimeout
 from aiohttp.client_exceptions import ContentTypeError
 
 
 class SessionManager:
     def __init__(self):
-        self.session = None
+        self.session: ClientSession | None = None
 
-    async def init_session(self):
-        """
-        Initializes a single ClientSession instance for reuse.
-        """
+    async def init_session(self) -> None:
         if self.session is None:
             self.session = ClientSession()
 
-    async def close_session(self):
-        """
-        Closes the ClientSession when shutting down.
-        """
+    async def close_session(self) -> None:
         if self.session:
             await self.session.close()
             self.session = None
 
-    async def get(self, url: str, **kwargs):
+    async def get(self, url: str, **kwargs) -> Any:
+        assert self.session is not None
         async with self.session.get(url, **kwargs) as response:
             response.raise_for_status()
             # 1. Nothing to return
@@ -35,7 +31,8 @@ class SessionManager:
                 except ContentTypeError:
                     return await response.text()
 
-    async def post(self, url: str, **kwargs):
+    async def post(self, url: str, **kwargs) -> Any:
+        assert self.session is not None
         async with self.session.post(url, **kwargs) as response:
             response.raise_for_status()
             # 1. Nothing to return
@@ -47,7 +44,8 @@ class SessionManager:
                 except ContentTypeError:
                     return await response.text()
 
-    async def patch(self, url: str, **kwargs):
+    async def patch(self, url: str, **kwargs) -> Any:
+        assert self.session is not None
         async with self.session.patch(url, **kwargs) as response:
             response.raise_for_status()
             # 1. Nothing to return
@@ -60,7 +58,8 @@ class SessionManager:
                     return await response.text()
 
     # method for long-running jobs
-    async def run_job(self, url: str, payload: dict, timeout: float = 180, poll_interval: float = 10):
+    async def run_job(self, url: str, payload: dict[str, Any], timeout: float = 180, poll_interval: float = 10) -> Any:
+        assert self.session is not None
         async with self.session.post(url, json=payload) as response:
             response.raise_for_status()
             data = await response.json()

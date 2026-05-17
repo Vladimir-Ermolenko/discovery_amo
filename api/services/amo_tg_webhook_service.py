@@ -1,15 +1,17 @@
+from typing import Any
+
 from pg.models import bothunter_leads_table
 from aiogram.exceptions import TelegramForbiddenError
 
 from api.core.dependencies import logger, messanger_manager, amo_manager, postgresql_manager, AMO_TELEGRAM_BOT_BLOCKED_NOTE
 
-SOURCE = "tg"
+SOURCE: str = "tg"
 
 
-async def process_webhook_amo_tg(payload: dict):
-    amo_chat_id = payload.get("message").get("conversation").get("id")
-    message_text = payload.get("message").get("message").get("text")
-    message_id = payload.get("message").get("message").get("id")
+async def process_webhook_amo_tg(payload: dict[str, Any]) -> None:
+    amo_chat_id = payload["message"]["conversation"]["id"]
+    message_text = payload["message"]["message"]["text"]
+    message_id = payload["message"]["message"]["id"]
 
     lead = await postgresql_manager.select_amo_lead(bothunter_leads_table.c.amo_chat_id == amo_chat_id)
     if not lead:

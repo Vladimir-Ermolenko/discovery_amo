@@ -1,4 +1,5 @@
 import random
+from typing import Any
 
 from messanger_manager.telegram_manager.telegram_manager import TelegramManager
 from messanger_manager.vk_manager.vk_manager import VkManager
@@ -16,7 +17,7 @@ class MessangerManager:
         self.vk_manager = vk_manager
         self.max_manager = max_manager
 
-    async def send_message(self, chat_id: int, text: str, source: str):
+    async def send_message(self, chat_id: int, text: str, source: str) -> None:
         if source == "tg":
             await self.telegram_manger.bot.send_message(chat_id=chat_id, text=text)
         elif source == "vk":
@@ -25,7 +26,7 @@ class MessangerManager:
             await self.max_manager.send_message(peer_id=chat_id, text=text)
 
     @staticmethod
-    def construct_greeting_message(params):
+    def construct_greeting_message(params: dict[str, Any]) -> str:
         country = params.get("country")
         regions = params.get("regions")
         departure = params.get("departure")
@@ -87,7 +88,7 @@ class MessangerManager:
             two_plus_adults = False
             if adults:
                 if adults == "2+":
-                    adults = int(adults.replace("+", ""))
+                    adults = 2
                     two_plus_adults = True
 
                 if adults == 1:

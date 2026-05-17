@@ -9,19 +9,13 @@ class TelegramManager:
         session = AiohttpSession(api=TelegramAPIServer.from_base(worker_url))
         self.bot = Bot(token=token, session=session)
         self.dp = Dispatcher()
-        self.update_id = None
+        self.update_id: int | None = None
 
-    def process_message_data(self, message: Message):
-        """
-        Extracts key info from the incoming message.
-        """
+    def process_message_data(self, message: Message) -> tuple[int | None, int, str | None]:
         update_id = self.update_id
         chat_id = message.chat.id
         text = message.text
         return update_id, chat_id, text
 
-    async def send_message(self, chat_id: int, text: str):
-        """
-        Sends a text message using the bot instance.
-        """
+    async def send_message(self, chat_id: int, text: str) -> None:
         await self.bot.send_message(chat_id=chat_id, text=text)

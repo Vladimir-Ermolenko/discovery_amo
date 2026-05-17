@@ -6,29 +6,30 @@ import uuid
 import time
 from datetime import datetime, timezone
 from email.utils import format_datetime
-from typing import Optional, Literal, Union
+from typing import Any, Optional, Literal, Union
 from urllib.parse import urljoin
+from utils.session_manager import SessionManager
 from aiohttp.client_exceptions import ClientResponseError
 
 
 class AmoManager:
     def __init__(
         self,
-        base_url,
-        token_tg,
-        token_vk,
-        token_max,
-        chat_base_url,
-        scope_id_tg,
-        scope_id_vk,
-        scope_id_max,
-        bot_id_tg,
-        bot_id_vk,
-        bot_id_max,
-        chat_secret_tg,
-        chat_secret_vk,
-        chat_secret_max,
-        session_manager,
+        base_url: str,
+        token_tg: str,
+        token_vk: str,
+        token_max: str,
+        chat_base_url: str,
+        scope_id_tg: str,
+        scope_id_vk: str,
+        scope_id_max: str,
+        bot_id_tg: str,
+        bot_id_vk: str,
+        bot_id_max: str,
+        chat_secret_tg: str,
+        chat_secret_vk: str,
+        chat_secret_max: str,
+        session_manager: SessionManager,
     ):
         self.base_url = base_url
         self.chat_base_url = chat_base_url
@@ -62,7 +63,7 @@ class AmoManager:
 
     # ---------- source resolution helpers ----------
 
-    def _get_headers(self, source: str) -> dict:
+    def _get_headers(self, source: str) -> dict[str, str]:
         if source == "tg":
             return self.headers_tg
         elif source == "vk":
@@ -159,7 +160,7 @@ class AmoManager:
 
         return response
 
-    async def get_deals_by_status(self, source: str, status):
+    async def get_deals_by_status(self, source: str, status: str):
         status_id = ""
         if status == "not processed":
             status_id = "74461334"
@@ -223,7 +224,7 @@ class AmoManager:
 
         return deal_ids
 
-    async def get_deals_by_status_safe(self, source: str, status):
+    async def get_deals_by_status_safe(self, source: str, status: str):
         max_retries = 3
         retry_delay = 1
         for attempt in range(1, max_retries + 1):
@@ -234,7 +235,8 @@ class AmoManager:
             except ClientResponseError as e:
                 if e.status == 429:
                     # check if API returned Retry-After header
-                    retry_after = int(e.headers.get("Retry-After", retry_delay))
+                    headers = e.headers or {}
+                    retry_after = int(headers.get("Retry-After", retry_delay))
                     try:
                         retry_after = (
                             int(retry_after) if retry_after is not None else retry_delay
@@ -250,12 +252,12 @@ class AmoManager:
                 raise
 
             # Any other unexpected error → stop and propagate
-            except Exception as e:
+            except Exception:
                 raise
         # If we exhausted all retries for 429 → raise
         raise RuntimeError
 
-    async def get_notes(self, source: str, contact_id):
+    async def get_notes(self, source: str, contact_id: int | str):
         params = {"filter[entity_id][]": contact_id}
         response = await self.session_manager.get(
             urljoin(self.base_url, "leads/notes"),
@@ -265,7 +267,9 @@ class AmoManager:
 
         return response
 
-    async def create_note(self, source: str, entity_type, entity_id, note):
+    async def create_note(
+        self, source: str, entity_type: str, entity_id: int | str, note: str
+    ):
         body = [{"note_type": "common", "params": {"text": note}}]
         response = await self.session_manager.post(
             urljoin(self.base_url, f"{entity_type}/{entity_id}/notes"),
@@ -275,7 +279,7 @@ class AmoManager:
 
         return response
 
-    async def move_deal(self, source: str, lead_id, status_id_to_move):
+    async def move_deal(self, source: str, lead_id: int | str, status_id_to_move: int):
         body = {"status_id": status_id_to_move}
         response = await self.session_manager.patch(
             urljoin(self.base_url, f"leads/{lead_id}"),
@@ -310,7 +314,9 @@ class AmoManager:
         # response.raise_for_status()
         return response
 
-    async def connect_chat_to_contact(self, source: str, amo_chat_id, contact_id):
+    async def connect_chat_to_contact(
+        self, source: str, amo_chat_id: str, contact_id: int | str
+    ):
         body = [{"contact_id": contact_id, "chat_id": amo_chat_id}]
 
         response = await self.session_manager.post(
@@ -374,9 +380,9 @@ class AmoManager:
     async def change_delivery_status(
         self,
         source: str,
-        message_id,
+        message_id: str,
         status: Literal["delivered", "read", "error"],
-        error_reason: Literal["blocked", "internal", "unknown"] = None,
+        error_reason: Optional[Literal["blocked", "internal", "unknown"]] = None,
     ):
         scope_id = self._get_scope_id(source)
         chat_secret = self._get_chat_secret(source)
@@ -426,7 +432,7 @@ class AmoManager:
         # response.raise_for_status()
         return response
 
-    async def get_chat_history(self, source: str, amo_chat_id):
+    async def get_chat_history(self, source: str, amo_chat_id: str):
         scope_id = self._get_scope_id(source)
         chat_secret = self._get_chat_secret(source)
 
@@ -450,8 +456,8 @@ class AmoManager:
 
     @staticmethod
     def prepare_headers(
-        path: str, body: dict, secret: str, method: Literal["POST", "GET"]
-    ) -> dict:
+        path: str, body: dict[str, Any], secret: str, method: Literal["POST", "GET"] | str
+    ) -> dict[str, str]:
         method = method.upper()
         content_type = "application/json"
 
@@ -481,14 +487,3 @@ class AmoManager:
         }
 
         return headers
-
-    @staticmethod
-    def get_messenger_type(contact):
-        for custom_field in contact.get("custom_fields_values"):
-            if custom_field.get("field_code") == "PHONE":
-                if custom_field.get("values")[0].get("value").find("@") != -1:
-                    return "tg"
-                else:
-                    return "wa"
-
-        return "unknown"

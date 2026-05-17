@@ -6,7 +6,7 @@ from pg.models import bothunter_leads_table
 
 
 class PostgresqlManager:
-    def __init__(self, db_url, ):
+    def __init__(self, db_url: str):
         engine = create_async_engine(
             db_url,
             # echo=True
@@ -16,11 +16,11 @@ class PostgresqlManager:
         )
         self.async_session = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
-    async def select_amo_lead(self, *conditions: ColumnElement,):
+    async def select_amo_lead(self, *conditions: ColumnElement[Any]) -> Any:
         async with self.async_session() as session:
             async with session.begin():
                 result = await session.execute(
-                    select(bothunter_leads_table.c).where(*conditions)
+                    select(bothunter_leads_table).where(*conditions)
                     .limit(1)
                 )
                 lead = result.mappings().first()
@@ -65,7 +65,7 @@ class PostgresqlManager:
 
 
 
-    async def update_amo_lead(self, condition: ColumnElement, update_values_dict: dict[str, Any]):
+    async def update_amo_lead(self, condition: ColumnElement[Any], update_values_dict: dict[str, Any]) -> Any:
         async with self.async_session() as session:
             async with session.begin():
                 stmt = (

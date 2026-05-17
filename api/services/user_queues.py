@@ -1,26 +1,26 @@
 import asyncio
-from typing import Dict
+from typing import Any, Dict
 from time import monotonic
 
 from api.services.bothunter_webhook_service import process_webhook_bothunter
 from api.core.dependencies import logger, create_chatgpt_manager
 
-user_queues: Dict[str, asyncio.Queue] = {}
-user_workers: Dict[str, asyncio.Task] = {}
+user_queues: Dict[str, asyncio.Queue[Any]] = {}
+user_workers: Dict[str, asyncio.Task[Any]] = {}
 last_activity: Dict[str, float] = {}
 
-QUEUE_IDLE_TTL = 300  # seconds until cleanup (5 minutes)
+QUEUE_IDLE_TTL: float = 300  # seconds until cleanup (5 minutes)
 QUEUE_MAXSIZE = 100  # safety limit per user
 
 BATCH_TIMEFRAME = 40.0   # seconds to wait for more messages
 MAX_BATCH_SIZE = 20     # safety limit
 
 
-def get_user_id(payload: dict) -> str:
+def get_user_id(payload: dict[str, Any]) -> str:
     return str(payload.get("user_id"))
 
 
-async def enqueue_payload(payload: dict):
+async def enqueue_payload(payload: dict[str, Any]):
     user_id = get_user_id(payload)
 
     if user_id not in user_queues:

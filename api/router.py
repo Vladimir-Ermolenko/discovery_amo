@@ -51,7 +51,7 @@ async def bothunter_webhook(request: Request, background_tasks: BackgroundTasks)
 
 
 # endpoint to get messages from manager to lead to Telegram via AMOcrm UI
-@router.post(f"/telegram_amo/{config.get('AMO_CHAT_SCOPE_ID_TELEGRAM')}")
+@router.post(f"/telegram_amo/{config["AMO_CHAT_SCOPE_ID_TELEGRAM"]}")
 async def telegram_amo_webhook(request: Request, background_tasks: BackgroundTasks):
     response = PlainTextResponse("ok", status_code=200)
 
@@ -78,7 +78,7 @@ async def telegram_amo_webhook(request: Request, background_tasks: BackgroundTas
 
 
 # endpoint to get messages from manager to lead via AMOcrm UI
-@router.post(f"/vk_amo/{config.get('AMO_CHAT_SCOPE_ID_VK')}")
+@router.post(f"/vk_amo/{config["AMO_CHAT_SCOPE_ID_VK"]}")
 async def vk_amo_webhook(request: Request, background_tasks: BackgroundTasks):
     response = PlainTextResponse("ok", status_code=200)
 
@@ -105,7 +105,7 @@ async def vk_amo_webhook(request: Request, background_tasks: BackgroundTasks):
 
 
 # endpoint to get messages from manager to lead via AMOcrm UI
-@router.post(f"/max_amo/{config.get('AMO_CHAT_SCOPE_ID_MAX')}")
+@router.post(f"/max_amo/{config["AMO_CHAT_SCOPE_ID_MAX"]}")
 async def max_amo_webhook(request: Request, background_tasks: BackgroundTasks):
     response = PlainTextResponse("ok", status_code=200)
 

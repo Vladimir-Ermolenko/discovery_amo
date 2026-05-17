@@ -1,9 +1,16 @@
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from aiogram.exceptions import TelegramForbiddenError
 
-from api.core.dependencies import (logger, amo_manager, messanger_manager, postgresql_manager,
-                                   TELEGRAM_PRICE_FOLLOWUP_MESSAGE, AMO_TELEGRAM_BOT_BLOCKED_NOTE)
+from api.core.dependencies import (
+    logger,
+    amo_manager,
+    messanger_manager,
+    postgresql_manager,
+    TELEGRAM_PRICE_FOLLOWUP_MESSAGE,
+    AMO_TELEGRAM_BOT_BLOCKED_NOTE,
+)
 from pg.models import bothunter_leads_table
 
 FOLLOWUP_DELAY = timedelta(hours=3)
@@ -11,16 +18,44 @@ FOLLOWUP_DELAY = timedelta(hours=3)
 DEALS_FETCH_SOURCE = "tg"
 
 
-async def needs_followup(last_message, chat_id, source: str) -> bool:
-    if last_message.get("sender").get("id") != amo_manager._get_bot_id(source):
+async def needs_followup(
+    last_message: dict[str, Any], chat_id: int, source: str
+) -> bool:
+    sender = last_message.get("sender")
+    if sender:
+        if sender.get("id") != amo_manager._get_bot_id(source):
+            return False
+    else:
+        logger.error(
+            f"Last message for chat_id={chat_id} doesn't have sender info, cannot check if follow-up is needed."
+        )
         return False
 
-    if last_message.get("message").get("text").lower().find("у меня для вас персональный промокод") != -1:
+    message = last_message.get("message")
+    if message:
+        if (
+            message.get("text").lower().find("у меня для вас персональный промокод")
+            != -1
+        ):
+            return False
+    else:
+        logger.error(
+            f"Last message for chat_id={chat_id} doesn't have message text, cannot check if follow-up is needed."
+        )
         return False
 
-    last_message_date = datetime.fromtimestamp(last_message.get("timestamp"), tz=timezone.utc)
+    timestamp = last_message.get("timestamp")
+    if timestamp:
+        last_message_date = datetime.fromtimestamp(timestamp, tz=timezone.utc)
+    else:
+        logger.error(
+            f"Last message for chat_id={chat_id} doesn't have timestamp, cannot check if follow-up is needed."
+        )
+        return False
 
-    lead = await postgresql_manager.select_amo_lead(bothunter_leads_table.c.chat_id == int(chat_id))
+    lead = await postgresql_manager.select_amo_lead(
+        bothunter_leads_table.c.chat_id == int(chat_id)
+    )
     if lead:
         blocked = lead.get("blocked")
         if blocked:
@@ -32,18 +67,24 @@ async def needs_followup(last_message, chat_id, source: str) -> bool:
     return last_message_date <= datetime.now(timezone.utc) - FOLLOWUP_DELAY
 
 
-async def process_followups():
+async def process_followups() -> None:
     deals = await amo_manager.get_deals_by_status_safe(
         source=DEALS_FETCH_SOURCE, status="processed by bot"
     )
 
     for amo_id, contact_dict in deals.items():
         contact_id = contact_dict.get("contact_id")
-        lead = await postgresql_manager.select_amo_lead(
-            bothunter_leads_table.c.contact_id == int(contact_id)
-        )
+        if contact_id:
+            lead = await postgresql_manager.select_amo_lead(
+                bothunter_leads_table.c.contact_id == int(contact_id)
+            )
 
-        if not lead:
+            if not lead:
+                continue
+        else:
+            logger.error(
+                f"Deal with amo_id={amo_id} doesn't have contact_id, cannot find corresponding lead in DB."
+            )
             continue
 
         amo_chat_id = str(lead["amo_chat_id"])
@@ -56,8 +97,7 @@ async def process_followups():
                 source=source, amo_chat_id=amo_chat_id
             )
             last_message = max(
-                chat_history_response["messages"],
-                key=lambda x: x["timestamp"]
+                chat_history_response["messages"], key=lambda x: x["timestamp"]
             )
 
             needs_followup_flag = await needs_followup(last_message, chat_id, source)

@@ -78,5 +78,6 @@ bothunter_leads_table = Table(
     Column("amo_lead_id", BigInteger),
     Column("blocked", Boolean, nullable=False),
     Column("source", Text, nullable=False),
+    Column("ping_1_sent", Boolean, nullable=False),
     schema="amo"
 )
