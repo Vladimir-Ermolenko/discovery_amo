@@ -25,7 +25,6 @@ session_manager = SessionManager()
 
 def create_chatgpt_manager() -> ChatGPTManager:
     return ChatGPTManager(
-        url=config["CHATGPT_URL"],
         org_key=config["ORG_KEY_CHATGPT"],
         api_key=config["API_KEY_CHATGPT"],
         personality=config["CHATGPT_PERSONALITY"],

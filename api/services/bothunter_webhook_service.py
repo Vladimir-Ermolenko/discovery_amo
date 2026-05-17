@@ -432,23 +432,10 @@ async def process_webhook_bothunter(
             messages_history_for_request = chatgpt_manager.build_messages(
                 messages_history_for_answer
             )
-            cgpt_response_data = await chatgpt_manager.send_request(
-                session=session_manager.session,
+            cgpt_response = await chatgpt_manager.send_request(
                 messages=messages_history_for_request,
             )
-            cgpt_response_processed = chatgpt_manager.preprocess_for_sending(
-                cgpt_response_data
-            )
-            logger.info(f"Preprocessed ChatGPT response: {cgpt_response_processed}")
-            if "`" in cgpt_response_processed:
-                logger.info(
-                    "ChatGPT response seems like incorrect JSON. Trying to fix."
-                )
-                cgpt_response_processed = cgpt_response_processed.replace(
-                    "`", ""
-                ).replace("json ", "")
-
-            cgpt_response = json.loads(cgpt_response_processed)
+            logger.info(f"ChatGPT response: {cgpt_response}")
         except (KeyError, json.decoder.JSONDecodeError) as e:
             logger.error(f"Got an unexpected response or error from OpenAI: {e}")
 
@@ -475,8 +462,8 @@ async def process_webhook_bothunter(
                 )
                 return
 
-        answer = cgpt_response.get("next_message")
-        confirmed = int(cgpt_response.get("confirmed"))
+        answer = cgpt_response["next_message"]
+        confirmed = int(cgpt_response["confirmed"])
         if confirmed:
             if answer.lower().find("следующим сообщением") != -1:
                 if selections_num == 0:
