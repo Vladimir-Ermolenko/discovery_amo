@@ -20,6 +20,7 @@ class ChatGPTManager:
                 "content": [
                     {"type": "text", "text": personality},
                     {"type": "text", "text": instructions},
+                    {"type": "text", "text": "Respond in JSON format."},
                 ],
             },
         )
