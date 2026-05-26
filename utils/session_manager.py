@@ -1,9 +1,11 @@
 import asyncio
+import logging
 import time
 from typing import Any
 from aiohttp import ClientSession, ClientTimeout, ClientConnectionError
 from aiohttp.client_exceptions import ContentTypeError
-from api.core.dependencies import logger
+
+logger = logging.getLogger(__name__)
 
 _MAX_RETRIES = 3
 _RETRY_BASE_DELAY = 1  # seconds
