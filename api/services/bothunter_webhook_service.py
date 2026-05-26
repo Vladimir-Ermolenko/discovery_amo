@@ -28,6 +28,7 @@ from api.core.dependencies import (
     TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE,
     TELEGRAM_INVALID_DEPARTURE_MESSAGE,
     AMO_TELEGRAM_BOT_BLOCKED_NOTE,
+    AMO_MAX_BOT_BLOCKED_NOTE,
 )
 
 
@@ -43,11 +44,12 @@ async def _handle_bot_blocked(
     expected to `return` after invoking this.
     """
     logger.error(f"Bot blocked by lead with user id: {user_id}.")
+    note = AMO_MAX_BOT_BLOCKED_NOTE if source == "max" else AMO_TELEGRAM_BOT_BLOCKED_NOTE
     await amo_manager.create_note(
         source=source,
         entity_type="leads",
         entity_id=amo_id,
-        note=AMO_TELEGRAM_BOT_BLOCKED_NOTE,
+        note=note,
     )
     if already_blocked:
         return
@@ -231,6 +233,12 @@ async def process_webhook_bothunter(
         except TelegramForbiddenError as e:
             logger.error(f"TelegramForbiddenError details: {e}")
             await _handle_bot_blocked(source, chat_id, user_id, amo_id, blocked_from_db)
+        except ClientResponseError as e:
+            if e.status == 403:
+                logger.error(f"ClientResponseError 403 Forbidden details: {e}")
+                await _handle_bot_blocked(source, chat_id, user_id, amo_id, blocked_from_db)
+            else:
+                raise
         except TimeoutError as e:
             logger.error(
                 f"Couldn't send message to lead with user id: {user_id} due to TimeoutError. Error: {e}"
@@ -284,6 +292,23 @@ async def process_webhook_bothunter(
                 amo_id = amo_id_key
                 deal_name = lead_info.get("deal_name") or ""
         if not amo_id or deal_name.lower().find("лид с рассылки") != -1:
+            return
+
+        try:
+            not_processed_ids_dict = await amo_manager.get_deals_by_status_safe(
+                source=source, status="not processed"
+            )
+            processed_by_bot_ids_dict = await amo_manager.get_deals_by_status_safe(
+                source=source, status="processed by bot"
+            )
+        except (ClientResponseError, RuntimeError) as e:
+            logger.error(f"Failed to re-fetch status dicts before sending: {e}")
+            return
+
+        if amo_id not in not_processed_ids_dict and amo_id not in processed_by_bot_ids_dict:
+            logger.info(
+                f"Lead {amo_id} moved out of eligible statuses before send — skipping"
+            )
             return
 
         if (
@@ -348,6 +373,14 @@ async def process_webhook_bothunter(
                         source, chat_id, user_id, amo_id, lead["blocked"]
                     )
                     return
+                except ClientResponseError as e:
+                    if e.status == 403:
+                        logger.error(f"ClientResponseError 403 Forbidden details: {e}")
+                        await _handle_bot_blocked(
+                            source, chat_id, user_id, amo_id, lead["blocked"]
+                        )
+                        return
+                    raise
                 except TimeoutError as e:
                     logger.error(
                         f"Couldn't send message to lead with user id: {user_id} due to TimeoutError. Error: {e}"
@@ -456,6 +489,14 @@ async def process_webhook_bothunter(
                     source, chat_id, user_id, amo_id, lead["blocked"]
                 )
                 return
+            except ClientResponseError as e:
+                if e.status == 403:
+                    logger.error(f"ClientResponseError 403 Forbidden details: {e}")
+                    await _handle_bot_blocked(
+                        source, chat_id, user_id, amo_id, lead["blocked"]
+                    )
+                    return
+                raise
             except TimeoutError as te:
                 logger.error(
                     f"Couldn't send message to lead with user_id: {user_id} due to TimeoutError. Error: {te}"
@@ -486,6 +527,14 @@ async def process_webhook_bothunter(
                     source, chat_id, user_id, amo_id, lead["blocked"]
                 )
                 return
+            except ClientResponseError as e:
+                if e.status == 403:
+                    logger.error(f"ClientResponseError 403 Forbidden details: {e}")
+                    await _handle_bot_blocked(
+                        source, chat_id, user_id, amo_id, lead["blocked"]
+                    )
+                    return
+                raise
             except TimeoutError as e:
                 logger.error(
                     f"Couldn't send message to lead with user_id: {user_id} due to TimeoutError. Error: {e}"
@@ -577,6 +626,14 @@ async def process_webhook_bothunter(
                             source, chat_id, user_id, amo_id, lead["blocked"]
                         )
                         return
+                    except ClientResponseError as e:
+                        if e.status == 403:
+                            logger.error(f"ClientResponseError 403 Forbidden details: {e}")
+                            await _handle_bot_blocked(
+                                source, chat_id, user_id, amo_id, lead["blocked"]
+                            )
+                            return
+                        raise
                     except TimeoutError as e:
                         logger.error(
                             f"Couldn't send message to lead with user_id: {user_id} due to TimeoutError. Error: {e}"
@@ -593,6 +650,14 @@ async def process_webhook_bothunter(
                         source, chat_id, user_id, amo_id, lead["blocked"]
                     )
                     return
+                except ClientResponseError as e:
+                    if e.status == 403:
+                        logger.error(f"ClientResponseError 403 Forbidden details: {e}")
+                        await _handle_bot_blocked(
+                            source, chat_id, user_id, amo_id, lead["blocked"]
+                        )
+                        return
+                    raise
                 except TimeoutError as e:
                     logger.error(
                         f"Couldn't send message to lead with user id due to TimeoutError: {user_id}. Error: {e}"
@@ -663,6 +728,14 @@ async def process_webhook_bothunter(
                         source, chat_id, user_id, amo_id, lead["blocked"]
                     )
                     return
+                except ClientResponseError as e:
+                    if e.status == 403:
+                        logger.error(f"ClientResponseError 403 Forbidden details: {e}")
+                        await _handle_bot_blocked(
+                            source, chat_id, user_id, amo_id, lead["blocked"]
+                        )
+                        return
+                    raise
                 except TimeoutError as e:
                     logger.error(
                         f"Couldn't send message to lead with user_id: {user_id} due to TimeoutError. Error: {e}"
@@ -711,6 +784,14 @@ async def process_webhook_bothunter(
                         source, chat_id, user_id, amo_id, lead["blocked"]
                     )
                     return
+                except ClientResponseError as e:
+                    if e.status == 403:
+                        logger.error(f"ClientResponseError 403 Forbidden details: {e}")
+                        await _handle_bot_blocked(
+                            source, chat_id, user_id, amo_id, lead["blocked"]
+                        )
+                        return
+                    raise
                 except TimeoutError as te:
                     logger.error(
                         f"Couldn't send message to lead with user id due to TimeoutError: {user_id}. Error: {te}"
@@ -734,6 +815,14 @@ async def process_webhook_bothunter(
                     source, chat_id, user_id, amo_id, lead["blocked"]
                 )
                 return
+            except ClientResponseError as e:
+                if e.status == 403:
+                    logger.error(f"ClientResponseError 403 Forbidden details: {e}")
+                    await _handle_bot_blocked(
+                        source, chat_id, user_id, amo_id, lead["blocked"]
+                    )
+                    return
+                raise
             except TimeoutError as e:
                 logger.error(
                     f"Couldn't send message to lead with user_id: {user_id} due to TimeoutError. Error: {e}"

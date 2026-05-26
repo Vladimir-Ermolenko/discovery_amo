@@ -1,8 +1,12 @@
 import asyncio
 import time
 from typing import Any
-from aiohttp import ClientSession, ClientTimeout
+from aiohttp import ClientSession, ClientTimeout, ClientConnectionError
 from aiohttp.client_exceptions import ContentTypeError
+from api.core.dependencies import logger
+
+_MAX_RETRIES = 3
+_RETRY_BASE_DELAY = 1  # seconds
 
 
 class SessionManager:
@@ -18,44 +22,37 @@ class SessionManager:
             await self.session.close()
             self.session = None
 
-    async def get(self, url: str, **kwargs) -> Any:
+    async def _request(self, method: str, url: str, **kwargs) -> Any:
         assert self.session is not None
-        async with self.session.get(url, **kwargs) as response:
-            response.raise_for_status()
-            # 1. Nothing to return
-            if response.status in (204, 500):
-                return None
-            else:
-                try:
-                    return await response.json()
-                except ContentTypeError:
-                    return await response.text()
+        delay = _RETRY_BASE_DELAY
+        for attempt in range(1, _MAX_RETRIES + 1):
+            try:
+                async with getattr(self.session, method)(url, **kwargs) as response:
+                    response.raise_for_status()
+                    if response.status in (204, 500):
+                        return None
+                    try:
+                        return await response.json()
+                    except ContentTypeError:
+                        return await response.text()
+            except (ClientConnectionError, asyncio.TimeoutError) as e:
+                if attempt == _MAX_RETRIES:
+                    raise
+                logger.warning(
+                    "Transient error on %s %s (attempt %d/%d): %s. Retrying in %ds...",
+                    method.upper(), url, attempt, _MAX_RETRIES, e, delay,
+                )
+                await asyncio.sleep(delay)
+                delay *= 2
+
+    async def get(self, url: str, **kwargs) -> Any:
+        return await self._request("get", url, **kwargs)
 
     async def post(self, url: str, **kwargs) -> Any:
-        assert self.session is not None
-        async with self.session.post(url, **kwargs) as response:
-            response.raise_for_status()
-            # 1. Nothing to return
-            if response.status in (204, 500):
-                return None
-            else:
-                try:
-                    return await response.json()
-                except ContentTypeError:
-                    return await response.text()
+        return await self._request("post", url, **kwargs)
 
     async def patch(self, url: str, **kwargs) -> Any:
-        assert self.session is not None
-        async with self.session.patch(url, **kwargs) as response:
-            response.raise_for_status()
-            # 1. Nothing to return
-            if response.status in (204, 500):
-                return None
-            else:
-                try:
-                    return await response.json()
-                except ContentTypeError:
-                    return await response.text()
+        return await self._request("patch", url, **kwargs)
 
     # method for long-running jobs
     async def run_job(self, url: str, payload: dict[str, Any], timeout: float = 180, poll_interval: float = 10) -> Any:
