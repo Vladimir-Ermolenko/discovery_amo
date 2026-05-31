@@ -18,6 +18,7 @@ from api.core.dependencies import (
     session_manager,
     postgresql_manager,
     messanger_manager,
+    telegram_alert_manager,
     TELEGRAM_ERROR_MESSAGE,
     TELEGRAM_PRESELECTION_MESSAGE_1,
     TELEGRAM_PRESELECTION_MESSAGE_2,
@@ -44,7 +45,9 @@ async def _handle_bot_blocked(
     expected to `return` after invoking this.
     """
     logger.error(f"Bot blocked by lead with user id: {user_id}.")
-    note = AMO_MAX_BOT_BLOCKED_NOTE if source == "max" else AMO_TELEGRAM_BOT_BLOCKED_NOTE
+    note = (
+        AMO_MAX_BOT_BLOCKED_NOTE if source == "max" else AMO_TELEGRAM_BOT_BLOCKED_NOTE
+    )
     await amo_manager.create_note(
         source=source,
         entity_type="leads",
@@ -236,7 +239,9 @@ async def process_webhook_bothunter(
         except ClientResponseError as e:
             if e.status == 403:
                 logger.error(f"ClientResponseError 403 Forbidden details: {e}")
-                await _handle_bot_blocked(source, chat_id, user_id, amo_id, blocked_from_db)
+                await _handle_bot_blocked(
+                    source, chat_id, user_id, amo_id, blocked_from_db
+                )
             else:
                 raise
         except TimeoutError as e:
@@ -294,6 +299,25 @@ async def process_webhook_bothunter(
         if not amo_id or deal_name.lower().find("лид с рассылки") != -1:
             return
 
+        for payload in payloads:
+            message_content = payload["text"]
+            flag_match = telegram_alert_manager.find_flag(message_content)
+            if flag_match:
+                matched_flag, category = flag_match
+                try:
+                    await telegram_alert_manager.send_alert(
+                        category=category,
+                        flag=matched_flag,
+                        lead_id=amo_id,
+                        message_text=message_content,
+                        source=source,
+                    )
+                    logger.info(
+                        f"Sent alert for flag «{matched_flag}» ({category}), user_id: {user_id}"
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to send alert for flag «{matched_flag}»: {e}")
+
         try:
             not_processed_ids_dict = await amo_manager.get_deals_by_status_safe(
                 source=source, status="not processed"
@@ -305,7 +329,10 @@ async def process_webhook_bothunter(
             logger.error(f"Failed to re-fetch status dicts before sending: {e}")
             return
 
-        if amo_id not in not_processed_ids_dict and amo_id not in processed_by_bot_ids_dict:
+        if (
+            amo_id not in not_processed_ids_dict
+            and amo_id not in processed_by_bot_ids_dict
+        ):
             logger.info(
                 f"Lead {amo_id} moved out of eligible statuses before send — skipping"
             )
@@ -628,7 +655,9 @@ async def process_webhook_bothunter(
                         return
                     except ClientResponseError as e:
                         if e.status == 403:
-                            logger.error(f"ClientResponseError 403 Forbidden details: {e}")
+                            logger.error(
+                                f"ClientResponseError 403 Forbidden details: {e}"
+                            )
                             await _handle_bot_blocked(
                                 source, chat_id, user_id, amo_id, lead["blocked"]
                             )

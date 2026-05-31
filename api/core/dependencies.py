@@ -11,6 +11,9 @@ from amo.amo_manager import AmoManager
 from messanger_manager.telegram_manager.telegram_manager import TelegramManager
 from messanger_manager.vk_manager.vk_manager import VkManager
 from messanger_manager.max_manager.max_manager import MaxManager
+from messanger_manager.telegram_alert_manager.telegram_alert_manager import (
+    TelegramAlertManager,
+)
 
 
 config = ConfigReader(config_rel_path="api/core/config.yaml").get_config()
@@ -66,6 +69,12 @@ messanger_manager = MessangerManager(
 )
 
 postgresql_manager = PostgresqlManager(config["DATABASE_URL"])
+
+telegram_alert_manager = TelegramAlertManager(
+    token=config["TELEGRAM_ALERT_BOT_TOKEN"],
+    worker_url=config["WORKER_URL"],
+    group_chat_id=config["TELEGRAM_ALERT_CHAT_ID_TEST"],
+)
 
 TEST_USERS = [328571405, 201166622, "79231558945@c.us", "79607847744@c.us"]
 
