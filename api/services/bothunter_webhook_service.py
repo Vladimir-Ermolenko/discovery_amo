@@ -261,6 +261,7 @@ async def process_webhook_bothunter(
             )
             return
 
+        amo_id = str(lead["amo_id"])
         amo_chat_id = str(lead["amo_chat_id"])
         selections_num = int(lead["selections_num"])
         selection_last_timestamp = lead["selection_last_timestamp"]
@@ -276,6 +277,23 @@ async def process_webhook_bothunter(
             logger.info(
                 f"Imported incoming message: {import_message_response}, message text: {message_content}, user id: {user_id}"
             )
+
+            flag_match = telegram_alert_manager.find_flag(message_content)
+            if flag_match:
+                matched_flag, category = flag_match
+                try:
+                    await telegram_alert_manager.send_alert(
+                        category=category,
+                        flag=matched_flag,
+                        lead_id=amo_id,
+                        message_text=message_content,
+                        source=source,
+                    )
+                    logger.info(
+                        f"Sent alert for flag «{matched_flag}» ({category}), user_id: {user_id}"
+                    )
+                except Exception as e:
+                    logger.error(f"Failed to send alert for flag «{matched_flag}»: {e}")
 
         if not (
             user_name in amo_deal_ids
@@ -298,25 +316,6 @@ async def process_webhook_bothunter(
                 deal_name = lead_info.get("deal_name") or ""
         if not amo_id or deal_name.lower().find("лид с рассылки") != -1:
             return
-
-        for payload in payloads:
-            message_content = payload["text"]
-            flag_match = telegram_alert_manager.find_flag(message_content)
-            if flag_match:
-                matched_flag, category = flag_match
-                try:
-                    await telegram_alert_manager.send_alert(
-                        category=category,
-                        flag=matched_flag,
-                        lead_id=amo_id,
-                        message_text=message_content,
-                        source=source,
-                    )
-                    logger.info(
-                        f"Sent alert for flag «{matched_flag}» ({category}), user_id: {user_id}"
-                    )
-                except Exception as e:
-                    logger.error(f"Failed to send alert for flag «{matched_flag}»: {e}")
 
         try:
             not_processed_ids_dict = await amo_manager.get_deals_by_status_safe(
