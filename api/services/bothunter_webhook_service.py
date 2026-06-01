@@ -261,7 +261,7 @@ async def process_webhook_bothunter(
             )
             return
 
-        amo_id = str(lead["amo_id"])
+        amo_id = str(lead["amo_lead_id"])
         amo_chat_id = str(lead["amo_chat_id"])
         selections_num = int(lead["selections_num"])
         selection_last_timestamp = lead["selection_last_timestamp"]
