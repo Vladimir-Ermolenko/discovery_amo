@@ -6,3 +6,5 @@ logs
 example*
 __pycache__/
 *.pyc
+flags.txt
+instructions.txt

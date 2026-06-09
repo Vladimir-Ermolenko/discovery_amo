@@ -221,6 +221,8 @@ class AmoManager:
                                                 "value"
                                             )
                                         )
+                            if contact.get("name"):
+                                deal_ids[amo_id]["full_name"] = contact.get("name")
 
         return deal_ids
 
@@ -456,7 +458,10 @@ class AmoManager:
 
     @staticmethod
     def prepare_headers(
-        path: str, body: dict[str, Any], secret: str, method: Literal["POST", "GET"] | str
+        path: str,
+        body: dict[str, Any],
+        secret: str,
+        method: Literal["POST", "GET"] | str,
     ) -> dict[str, str]:
         method = method.upper()
         content_type = "application/json"
@@ -487,3 +492,48 @@ class AmoManager:
         }
 
         return headers
+
+
+if __name__ == "__main__":
+    from utils.config_reader import ConfigReader
+    from utils.session_manager import SessionManager
+
+    config = ConfigReader(config_rel_path="api/core/config.yaml").get_config()
+    session_manager = SessionManager()
+
+    amo_manager = AmoManager(
+        base_url=config["AMO_BASE_URL"],
+        token_tg=config["TOKEN_AMO_TELEGRAM"],
+        token_vk=config["TOKEN_AMO_VK"],
+        token_max=config["TOKEN_AMO_MAX"],
+        chat_base_url=config["AMO_CHAT_BASE_URL"],
+        scope_id_tg=config["AMO_CHAT_SCOPE_ID_TELEGRAM"],
+        scope_id_vk=config["AMO_CHAT_SCOPE_ID_VK"],
+        scope_id_max=config["AMO_CHAT_SCOPE_ID_MAX"],
+        bot_id_tg=config["AMO_CHAT_BOT_ID_TELEGRAM"],
+        bot_id_vk=config["AMO_CHAT_BOT_ID_VK"],
+        bot_id_max=config["AMO_CHAT_BOT_ID_MAX"],
+        chat_secret_tg=config["AMO_CHAT_SECRET_TELEGRAM"],
+        chat_secret_vk=config["AMO_CHAT_SECRET_VK"],
+        chat_secret_max=config["AMO_CHAT_SECRET_MAX"],
+        session_manager=session_manager,
+    )
+
+    async def main():
+
+        await session_manager.init_session()
+
+        not_processed_ids_dict = await amo_manager.get_deals_by_status_safe(
+            source="vk", status="not processed"
+        )
+
+        print(not_processed_ids_dict)
+
+        await session_manager.close_session()
+
+        for amo_id, lead_info in not_processed_ids_dict.items():
+            full_name = lead_info.get("full_name")
+            if full_name == "Владимир Ермоленко":
+                print(amo_id)
+
+    asyncio.run(main())

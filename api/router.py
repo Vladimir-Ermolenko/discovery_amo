@@ -8,7 +8,7 @@ from api.services.amo_tg_webhook_service import process_webhook_amo_tg
 from api.services.amo_vk_webhook_service import process_webhook_amo_vk
 from api.services.amo_max_webhook_service import process_webhook_amo_max
 from api.services.user_queues import enqueue_payload
-from api.core.dependencies import logger, config
+from api.core.dependencies import logger, config, amo_manager
 
 
 router = APIRouter()
@@ -51,7 +51,7 @@ async def bothunter_webhook(request: Request, background_tasks: BackgroundTasks)
 
 
 # endpoint to get messages from manager to lead to Telegram via AMOcrm UI
-@router.post(f"/telegram_amo/{config["AMO_CHAT_SCOPE_ID_TELEGRAM"]}")
+@router.post(f"/telegram_amo/{config['AMO_CHAT_SCOPE_ID_TELEGRAM']}")
 async def telegram_amo_webhook(request: Request, background_tasks: BackgroundTasks):
     response = PlainTextResponse("ok", status_code=200)
 
@@ -78,7 +78,7 @@ async def telegram_amo_webhook(request: Request, background_tasks: BackgroundTas
 
 
 # endpoint to get messages from manager to lead via AMOcrm UI
-@router.post(f"/vk_amo/{config["AMO_CHAT_SCOPE_ID_VK"]}")
+@router.post(f"/vk_amo/{config['AMO_CHAT_SCOPE_ID_VK']}")
 async def vk_amo_webhook(request: Request, background_tasks: BackgroundTasks):
     response = PlainTextResponse("ok", status_code=200)
 
@@ -104,8 +104,43 @@ async def vk_amo_webhook(request: Request, background_tasks: BackgroundTasks):
     return response
 
 
+# endpoint to get lead_id for bothunter VK leads
+@router.post("/lead_id")
+async def vk_amo_get_lead_id(request: Request):
+    try:
+        update = await request.json()
+    except JSONDecodeError:
+        try:
+            # Try to get raw body as text (for form-data or plain)
+            body = await request.body()
+            if body:
+                update = {"raw_body": body.decode("utf-8")}
+            else:
+                update = {}
+        except Exception:
+            update = {}
+
+        logger.info(f"Non-JSON lead_id request from BotHunter: {update}")
+        return PlainTextResponse("Bad request", status_code=400)
+
+    full_name_requested = update.get("full_name")
+    if not full_name_requested:
+        return PlainTextResponse("Bad request", status_code=400)
+
+    logger.info(f"Received lead_id request for full_name: {full_name_requested}")
+
+    not_processed_ids_dict = await amo_manager.get_deals_by_status_safe(
+        source="vk", status="not processed"
+    )
+    for amo_id, lead_info in not_processed_ids_dict.items():
+        if lead_info.get("full_name") == full_name_requested:
+            return PlainTextResponse(str(amo_id), status_code=200)
+
+    return PlainTextResponse("Not Found", status_code=404)
+
+
 # endpoint to get messages from manager to lead via AMOcrm UI
-@router.post(f"/max_amo/{config["AMO_CHAT_SCOPE_ID_MAX"]}")
+@router.post(f"/max_amo/{config['AMO_CHAT_SCOPE_ID_MAX']}")
 async def max_amo_webhook(request: Request, background_tasks: BackgroundTasks):
     response = PlainTextResponse("ok", status_code=200)
 

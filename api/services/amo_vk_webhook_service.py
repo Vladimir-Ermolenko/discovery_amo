@@ -3,7 +3,13 @@ from typing import Any
 from pg.models import bothunter_leads_table
 from aiogram.exceptions import TelegramForbiddenError
 
-from api.core.dependencies import logger, messanger_manager, amo_manager, postgresql_manager, AMO_TELEGRAM_BOT_BLOCKED_NOTE
+from api.core.dependencies import (
+    logger,
+    messanger_manager,
+    amo_manager,
+    postgresql_manager,
+    AMO_TELEGRAM_BOT_BLOCKED_NOTE,
+)
 
 SOURCE: str = "vk"
 
@@ -19,7 +25,9 @@ async def process_webhook_amo_vk(payload: dict[str, Any]) -> None:
     message_text = payload["message"]["message"]["text"]
     message_id = payload["message"]["message"]["id"]
 
-    lead = await postgresql_manager.select_amo_lead(bothunter_leads_table.c.amo_chat_id == amo_chat_id)
+    lead = await postgresql_manager.select_amo_lead(
+        bothunter_leads_table.c.amo_chat_id == amo_chat_id
+    )
     if not lead:
         logger.error(
             f"Couldn't send message from AMO UI: {message_text} to user with chat_id: {amo_chat_id} "
@@ -32,8 +40,12 @@ async def process_webhook_amo_vk(payload: dict[str, Any]) -> None:
     user_id = lead["user_id"]
 
     try:
-        await messanger_manager.send_message(chat_id=chat_id, text=message_text, source=SOURCE)
-        logger.info(f"Sent message from AMO UI: {message_text} to user with vk chat_id: {chat_id}")
+        await messanger_manager.send_message(
+            chat_id=chat_id, text=message_text, source=SOURCE
+        )
+        logger.info(
+            f"Sent message from AMO UI: {message_text} to user with vk chat_id: {chat_id}"
+        )
         await amo_manager.change_delivery_status(
             source=SOURCE, message_id=message_id, status="delivered"
         )
@@ -44,10 +56,10 @@ async def process_webhook_amo_vk(payload: dict[str, Any]) -> None:
             await amo_manager.move_deal(
                 source=SOURCE, lead_id=amo_id, status_id_to_move=74710254
             )
-            logger.info(f"Moved lead: {amo_id} to \"in progress\".")
+            logger.info(f'Moved lead: {amo_id} to "in progress".')
         else:
             logger.info(
-                f"Lead: {amo_id} not in \"not processed\" or \"processed by bot\" so it wasn't moved."
+                f'Lead: {amo_id} not in "not processed" or "processed by bot" so it wasn\'t moved.'
             )
     except BotBlockedError as e:
         logger.error(
@@ -56,7 +68,9 @@ async def process_webhook_amo_vk(payload: dict[str, Any]) -> None:
         await amo_manager.change_delivery_status(
             source=SOURCE, message_id=message_id, status="error", error_reason="blocked"
         )
-        logger.info(f"Changed delivery status to blocked for lead with vk user_id: {user_id}.")
+        logger.info(
+            f"Changed delivery status to blocked for lead with vk user_id: {user_id}."
+        )
         await amo_manager.create_note(
             source=SOURCE,
             entity_type="leads",
