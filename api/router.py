@@ -135,11 +135,11 @@ async def vk_amo_get_lead_id(request: Request):
     for amo_id, lead_info in not_processed_ids_dict.items():
         if lead_info.get("full_name") == full_name_requested:
             return JSONResponse(
-                {"lead_id": amo_id, "vk_id": lead_info.get("vk_user_id")},
+                {"lead_id": amo_id, "contact_id": lead_info.get("contact_id", 0)},
                 status_code=200,
             )
 
-    return JSONResponse({"lead_id": 0, "vk_id": 0}, status_code=200)
+    return JSONResponse({"lead_id": 0, "contact_id": 0}, status_code=200)
 
 
 # endpoint to get messages from manager to lead via AMOcrm UI
