@@ -1,7 +1,7 @@
 from json import JSONDecodeError
 
 from fastapi import APIRouter, Request, BackgroundTasks
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import PlainTextResponse, JSONResponse
 
 from api.services.bothunter_webhook_service import process_webhook_bothunter
 from api.services.amo_tg_webhook_service import process_webhook_amo_tg
@@ -121,11 +121,11 @@ async def vk_amo_get_lead_id(request: Request):
             update = {}
 
         logger.info(f"Non-JSON lead_id request from BotHunter: {update}")
-        return PlainTextResponse("Bad request", status_code=400)
+        return JSONResponse({"error": "Bad request"}, status_code=400)
 
     full_name_requested = update.get("full_name")
     if not full_name_requested:
-        return PlainTextResponse("Bad request", status_code=400)
+        return JSONResponse({"error": "Bad request"}, status_code=400)
 
     logger.info(f"Received lead_id request for full_name: {full_name_requested}")
 
@@ -134,9 +134,12 @@ async def vk_amo_get_lead_id(request: Request):
     )
     for amo_id, lead_info in not_processed_ids_dict.items():
         if lead_info.get("full_name") == full_name_requested:
-            return PlainTextResponse(str(amo_id), status_code=200)
+            return JSONResponse(
+                {"lead_id": amo_id, "vk_id": lead_info.get("vk_user_id")},
+                status_code=200,
+            )
 
-    return PlainTextResponse("0", status_code=200)
+    return JSONResponse({"lead_id": 0, "vk_id": 0}, status_code=200)
 
 
 # endpoint to get messages from manager to lead via AMOcrm UI
