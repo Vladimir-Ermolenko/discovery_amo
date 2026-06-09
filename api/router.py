@@ -136,7 +136,7 @@ async def vk_amo_get_lead_id(request: Request):
         if lead_info.get("full_name") == full_name_requested:
             return PlainTextResponse(str(amo_id), status_code=200)
 
-    return PlainTextResponse("Not Found", status_code=200)
+    return PlainTextResponse("0", status_code=200)
 
 
 # endpoint to get messages from manager to lead via AMOcrm UI
