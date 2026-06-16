@@ -121,12 +121,12 @@ def _write_uid_file(uidvalidity: str, last_uid: int) -> None:
     _UID_FILE.write_text(f"{uidvalidity}:{last_uid}")
 
 
-def _check_email_sync() -> list[tuple[str, str, str]]:
+def _check_email_sync() -> list[tuple[str, str, str, str]]:
     """
     Connect via IMAP, fetch new messages, check subject and body against EMAIL_FLAGS.
-    Updates the UID file. Returns list of (matched_flag, category, subject) for each hit.
+    Updates the UID file. Returns list of (matched_flag, category, subject, sender) for each hit.
     """
-    alerts: list[tuple[str, str, str]] = []
+    alerts: list[tuple[str, str, str, str]] = []
 
     mail = imaplib.IMAP4_SSL(_IMAP_HOST, _IMAP_PORT)
     try:
@@ -182,7 +182,7 @@ def _check_email_sync() -> list[tuple[str, str, str]]:
 
             for flag, category in EMAIL_FLAGS:
                 if flag.lower() in searchable:
-                    alerts.append((flag, category, subject))
+                    alerts.append((flag, category, subject, sender))
                     logger.info(
                         f"Email alert: flag «{flag}» ({category}) matched in message "
                         f"from {sender}, subject: {subject!r}"
@@ -205,13 +205,14 @@ async def check_email_alerts() -> None:
     try:
         loop = asyncio.get_running_loop()
         alerts = await loop.run_in_executor(None, _check_email_sync)
-        for flag, category, subject in alerts:
+        for flag, category, subject, sender in alerts:
             try:
                 await telegram_alert_manager.send_alert(
                     category=category,
                     flag=flag,
                     message_text=subject,
                     source="email",
+                    sender=sender,
                 )
             except Exception as e:
                 logger.error(f"Failed to send email alert for flag «{flag}»: {e}")

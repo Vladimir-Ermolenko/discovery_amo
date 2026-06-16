@@ -353,17 +353,20 @@ class TelegramAlertManager:
         message_text: str,
         source: str,
         lead_id: str | None = None,
+        sender: str | None = None,
     ) -> None:
         source_label = _SOURCE_LABELS.get(source, source)
         amo_line = (
             f"Ссылка на лида в АМО: https://discoverynsk.amocrm.ru/leads/detail/{lead_id}\n"
             if lead_id else ""
         )
+        sender_line = f"Отправитель: {sender}\n" if sender else ""
         message_label = "Тема письма" if source == "email" else "Сообщение"
         text = (
             f"{category}\n"
             f"{amo_line}"
             f"Источник: {source_label}\n"
+            f"{sender_line}"
             f"Флаг: «{flag}»\n"
             f"{message_label}: {message_text}"
         )
