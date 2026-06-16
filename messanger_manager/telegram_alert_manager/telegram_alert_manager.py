@@ -1,3 +1,5 @@
+import asyncio
+
 from aiogram import Bot
 from aiogram.client.telegram import TelegramAPIServer
 from aiogram.client.session.aiohttp import AiohttpSession
@@ -323,14 +325,14 @@ def _build(raw: list[tuple[str, list[str]]]) -> list[tuple[str, str]]:
 TOURIST_FLAGS: list[tuple[str, str]] = _build(_TOURIST_RAW)
 BOOKING_FLAGS: list[tuple[str, str]] = _build(_BOOKING_RAW)
 
-_SOURCE_LABELS = {"tg": "Telegram", "vk": "ВКонтакте", "max": "MAX"}
+_SOURCE_LABELS = {"tg": "Telegram", "vk": "ВКонтакте", "max": "MAX", "email": "Email"}
 
 
 class TelegramAlertManager:
-    def __init__(self, token: str, worker_url: str, group_chat_id: str):
+    def __init__(self, token: str, worker_url: str, group_chat_ids: list[str]):
         session = AiohttpSession(api=TelegramAPIServer.from_base(worker_url))
         self.bot = Bot(token=token, session=session)
-        self.group_chat_id = group_chat_id
+        self.group_chat_ids = group_chat_ids
 
     @staticmethod
     def find_flag(text: str) -> tuple[str, str] | None:
@@ -348,16 +350,23 @@ class TelegramAlertManager:
         self,
         category: str,
         flag: str,
-        lead_id: str,
         message_text: str,
         source: str,
+        lead_id: str | None = None,
     ) -> None:
         source_label = _SOURCE_LABELS.get(source, source)
+        amo_line = (
+            f"Ссылка на лида в АМО: https://discoverynsk.amocrm.ru/leads/detail/{lead_id}\n"
+            if lead_id else ""
+        )
+        message_label = "Тема письма" if source == "email" else "Сообщение"
         text = (
             f"{category}\n"
-            f"Ссылка на лида в АМО: https://discoverynsk.amocrm.ru/leads/detail/{lead_id}\n"
+            f"{amo_line}"
             f"Источник: {source_label}\n"
             f"Флаг: «{flag}»\n"
-            f"Сообщение: {message_text}"
+            f"{message_label}: {message_text}"
         )
-        await self.bot.send_message(chat_id=self.group_chat_id, text=text)
+        await asyncio.gather(
+            *[self.bot.send_message(chat_id=chat_id, text=text) for chat_id in self.group_chat_ids]
+        )

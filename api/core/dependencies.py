@@ -73,7 +73,10 @@ postgresql_manager = PostgresqlManager(config["DATABASE_URL"])
 telegram_alert_manager = TelegramAlertManager(
     token=config["TELEGRAM_ALERT_BOT_TOKEN"],
     worker_url=config["WORKER_URL"],
-    group_chat_id=config["TELEGRAM_ALERT_CHAT_ID"],
+    group_chat_ids=[
+        config["TELEGRAM_ALERT_CHAT_ID"],
+        config["TELEGRAM_ALERT_CHAT_ID_TEST"],
+    ],
 )
 
 TEST_USERS = [328571405, 201166622, "79231558945@c.us", "79607847744@c.us"]
