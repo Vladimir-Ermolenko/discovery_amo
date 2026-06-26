@@ -59,6 +59,11 @@ EMAIL_FLAGS: list[tuple[str, str]] = sorted(
     reverse=True,
 )
 
+# Subjects containing any of these are never alerted on, even if a flag matches
+EMAIL_SUBJECT_EXCLUDE: list[str] = [
+    "ID карты прибытия туриста",
+]
+
 _UID_FILE = Path(__file__).parent.parent / "core" / "email_uid.txt"
 _IMAP_HOST = config["EMAIL_IMAP_HOST"]
 _IMAP_PORT = int(config["EMAIL_IMAP_PORT"])
@@ -177,6 +182,11 @@ def _check_email_sync() -> list[tuple[str, str, str, str]]:
                 continue
 
             subject = _decode_subject(msg.get("Subject", ""))
+            subject_lower = subject.lower()
+            if any(excl.lower() in subject_lower for excl in EMAIL_SUBJECT_EXCLUDE):
+                max_uid = max(max_uid, uid_int)
+                continue
+
             body = _decode_body(msg)
             searchable = (subject + " " + body).lower()
 
