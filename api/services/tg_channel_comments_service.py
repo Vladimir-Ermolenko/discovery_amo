@@ -20,7 +20,7 @@ async def process_channel_comment(update: dict[str, Any]) -> None:
     if (message.get("text") or "").strip() != "+":
         return
 
-    from_user = message.get("from", {})
+    from_user = message.get("from_user") or message.get("from") or {}
     if not from_user or from_user.get("is_bot"):
         return
 
