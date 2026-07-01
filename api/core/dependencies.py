@@ -8,6 +8,9 @@ from utils.session_manager import SessionManager
 
 from chatgpt.chatgpt_manager import ChatGPTManager
 from amo.amo_manager import AmoManager
+from aiogram import Bot
+from aiogram.client.telegram import TelegramAPIServer
+from aiogram.client.session.aiohttp import AiohttpSession
 from messanger_manager.telegram_manager.telegram_manager import TelegramManager
 from messanger_manager.vk_manager.vk_manager import VkManager
 from messanger_manager.max_manager.max_manager import MaxManager
@@ -69,6 +72,11 @@ messanger_manager = MessangerManager(
 )
 
 postgresql_manager = PostgresqlManager(config["DATABASE_URL"])
+
+channel_comments_bot = Bot(
+    token=config["TELEGRAM_COMMENTS_BOT_TOKEN"],
+    session=AiohttpSession(api=TelegramAPIServer.from_base(config["WORKER_URL"])),
+)
 
 telegram_alert_manager = TelegramAlertManager(
     token=config["TELEGRAM_ALERT_BOT_TOKEN"],

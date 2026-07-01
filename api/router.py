@@ -8,6 +8,7 @@ from api.services.amo_tg_webhook_service import process_webhook_amo_tg
 from api.services.amo_vk_webhook_service import process_webhook_amo_vk
 from api.services.amo_max_webhook_service import process_webhook_amo_max
 from api.services.user_queues import enqueue_payload
+from api.services.tg_channel_comments_service import process_channel_comment
 from api.core.dependencies import logger, config, amo_manager
 
 
@@ -140,6 +141,19 @@ async def vk_amo_get_lead_id(request: Request):
             )
 
     return JSONResponse({"lead_id": 0, "contact_id": 0}, status_code=200)
+
+
+# endpoint to receive Telegram updates from the channel discussion group bot
+@router.post("/tg_channel_comments")
+async def channel_comments_webhook(request: Request, background_tasks: BackgroundTasks):
+    response = PlainTextResponse("ok", status_code=200)
+    try:
+        update = await request.json()
+    except JSONDecodeError:
+        return response
+    logger.info(f"Received channel comment update: {update}")
+    background_tasks.add_task(process_channel_comment, update)
+    return response
 
 
 # endpoint to get messages from manager to lead via AMOcrm UI

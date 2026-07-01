@@ -269,12 +269,16 @@ class AmoManager:
 
         return response
 
-    async def create_note(
-        self, source: str, entity_type: str, entity_id: int | str, note: str
+    async def create_deal(
+        self,
+        name: str,
+        source: str,
+        status_id: int | str = 74461334,
+        pipeline_id: int | str = 9280266,
     ):
-        body = [{"note_type": "common", "params": {"text": note}}]
+        body = [{"name": name, "status_id": status_id, "pipeline_id": pipeline_id}]
         response = await self.session_manager.post(
-            urljoin(self.base_url, f"{entity_type}/{entity_id}/notes"),
+            urljoin(self.base_url, "leads"),
             headers=self._get_headers(source),
             data=json.dumps(body),
         )
@@ -291,8 +295,69 @@ class AmoManager:
 
         return response
 
-    # ---------- Chat API (chat_base_url) methods ----------
+    async def create_contact(
+        self,
+        name: str,
+        source: str,
+        first_name: str,
+        last_name: str,
+        phone_number: Optional[str] = None,
+        telegram_user_name: Optional[str] = None,
+    ):
+        body: list[dict[str, Any]] = [
+            {"name": name, "first_name": first_name, "last_name": last_name}
+        ]
+        if phone_number:
+            body[0]["custom_fields_values"] = [
+                {
+                    "field_id": 1021777,
+                    "values": [{"value": phone_number}],
+                }
+            ]
+        if telegram_user_name:
+            if "custom_fields_values" not in body[0]:
+                body[0]["custom_fields_values"] = []
+            body[0]["custom_fields_values"].append(
+                {
+                    "field_id": 1021777,
+                    "values": [{"value": telegram_user_name}],
+                }
+            )
 
+        response = await self.session_manager.post(
+            urljoin(self.base_url, "contacts"),
+            headers=self._get_headers(source),
+            data=json.dumps(body),
+        )
+
+        return response
+
+    async def connect_contact_to_deal(
+        self, source: str, contact_id: int | str, deal_id: int | str
+    ):
+        body = [{"to_entity_id": deal_id, "to_entity_type": "leads"}]
+
+        response = await self.session_manager.post(
+            urljoin(self.base_url, f"contacts/{contact_id}/link"),
+            headers=self._get_headers(source),
+            data=json.dumps(body),
+        )
+
+        return response
+
+    async def create_note(
+        self, source: str, entity_type: str, entity_id: int | str, note: str
+    ):
+        body = [{"note_type": "common", "params": {"text": note}}]
+        response = await self.session_manager.post(
+            urljoin(self.base_url, f"{entity_type}/{entity_id}/notes"),
+            headers=self._get_headers(source),
+            data=json.dumps(body),
+        )
+
+        return response
+
+    # ---------- Chat API (chat_base_url) methods ----------
     async def create_chat(self, source: str):
         scope_id = self._get_scope_id(source)
         chat_secret = self._get_chat_secret(source)
@@ -523,17 +588,11 @@ if __name__ == "__main__":
 
         await session_manager.init_session()
 
-        not_processed_ids_dict = await amo_manager.get_deals_by_status_safe(
-            source="vk", status="not processed"
+        connect = await amo_manager.connect_contact_to_deal(
+            source="tg", contact_id=61773675, deal_id=41639919
         )
-
-        print(not_processed_ids_dict)
+        print(connect)
 
         await session_manager.close_session()
-
-        for amo_id, lead_info in not_processed_ids_dict.items():
-            full_name = lead_info.get("full_name")
-            if full_name == "Владимир Ермоленко":
-                print(amo_id)
 
     asyncio.run(main())
