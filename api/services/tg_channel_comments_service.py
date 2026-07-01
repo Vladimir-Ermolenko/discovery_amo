@@ -4,6 +4,7 @@ from pg.models import bothunter_leads_table
 from api.core.dependencies import amo_manager, postgresql_manager, logger, config
 
 _COMMENTS_CHAT_ID = int(config["TELEGRAM_COMMENTS_CHAT_ID"])
+TRIGGER_COMMENTS: list[str] = ["+"]
 
 
 async def process_channel_comment(update: dict[str, Any]) -> None:
@@ -17,7 +18,8 @@ async def process_channel_comment(update: dict[str, Any]) -> None:
     if not message.get("reply_to_message"):
         return
 
-    if (message.get("text") or "").strip() != "+":
+    comment_text = (message.get("text") or "").strip()
+    if comment_text not in TRIGGER_COMMENTS:
         return
 
     from_user = message.get("from_user") or message.get("from") or {}
@@ -34,7 +36,9 @@ async def process_channel_comment(update: dict[str, Any]) -> None:
     replied_post = message.get("reply_to_message", {})
     post_text = replied_post.get("text") or replied_post.get("caption") or ""
 
-    logger.info(f"Channel comment: '+' from user_id={user_id}, name={contact_name!r}")
+    logger.info(
+        f"Channel comment: {comment_text} from user_id={user_id}, name={contact_name}"
+    )
 
     try:
         lead = await postgresql_manager.select_amo_lead(
@@ -66,20 +70,6 @@ async def process_channel_comment(update: dict[str, Any]) -> None:
                 source="tg", contact_id=contact_id, deal_id=amo_lead_id
             )
             logger.info(f"Linked contact_id={contact_id} to lead_id={amo_lead_id}")
-
-            # Add note with Telegram info and original post
-            note_lines = [f"Telegram ID: {user_id}"]
-            if username:
-                note_lines.append(f"Username: @{username}")
-            note_lines.append("Источник: комментарий в Telegram канале")
-            if post_text:
-                note_lines.append(f"\nПост из канала:\n{post_text}")
-            await amo_manager.create_note(
-                source="tg",
-                entity_type="leads",
-                entity_id=amo_lead_id,
-                note="\n".join(note_lines),
-            )
 
             # Create AMO chat
             create_chat_response = await amo_manager.create_chat(source="tg")
@@ -113,14 +103,24 @@ async def process_channel_comment(update: dict[str, Any]) -> None:
             amo_lead_id = int(lead["amo_lead_id"])
             logger.info(f"Lead for user_id={user_id} already exists in DB")
 
-        # Import "+" into AMO chat
+        # Add post content as note
+        await amo_manager.create_note(
+            source="tg",
+            entity_type="leads",
+            entity_id=amo_lead_id,
+            note=post_text or "Не удалось найти пост, ответ на который мы получили",
+        )
+
+        # Import comment into AMO chat
         import_response = await amo_manager.import_message(
             source="tg",
             message_type="incoming",
             amo_chat_id=amo_chat_id,
-            text="+",
+            text=comment_text,
         )
-        logger.info(f"Imported '+' for user_id={user_id}: {import_response}")
+        logger.info(
+            f"Imported {comment_text!r} for user_id={user_id}: {import_response}"
+        )
 
         # Move deal to target status
         await amo_manager.move_deal(
