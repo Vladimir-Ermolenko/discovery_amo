@@ -35,7 +35,20 @@ async def _poll_channel_comments() -> None:
             for update in updates:
                 offset = update.update_id + 1
                 _save_offset(offset)
-                logger.info(f"Channel comments poll update: {update.model_dump()}")
+                msg = update.message
+                from_user = msg.from_user if msg else None
+                logger.info(
+                    f"Channel comments poll update: update_id={update.update_id} "
+                    f"message_id={msg.message_id if msg else None} "
+                    f"date={msg.date if msg else None} "
+                    f"chat_id={msg.chat.id if msg else None} "
+                    f"chat_title={msg.chat.title if msg else None} "
+                    f"from_id={from_user.id if from_user else None} "
+                    f"from_first={from_user.first_name if from_user else None} "
+                    f"from_last={from_user.last_name if from_user else None} "
+                    f"from_username={from_user.username if from_user else None} "
+                    f"text={repr(msg.text) if msg else None}"
+                )
                 if update.message:
                     await process_channel_comment(
                         {"message": update.message.model_dump()}
