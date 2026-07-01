@@ -1,23 +1,57 @@
+import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from api.router import router as api_router
 
-from api.core.dependencies import session_manager, logger, channel_comments_bot, config
+from api.core.dependencies import session_manager, logger, channel_comments_bot
 from api.services.user_queues import user_workers
+from api.services.tg_channel_comments_service import process_channel_comment
 from utils.job_scheduler import setup_followup_scheduler
+
+_OFFSET_FILE = Path(__file__).parent / "api" / "core" / "tg_comments_offset.txt"
+
+
+def _load_offset() -> int:
+    try:
+        return int(_OFFSET_FILE.read_text().strip())
+    except (FileNotFoundError, ValueError):
+        return 0
+
+
+def _save_offset(offset: int) -> None:
+    _OFFSET_FILE.write_text(str(offset))
+
+
+async def _poll_channel_comments() -> None:
+    await channel_comments_bot.delete_webhook(drop_pending_updates=True)
+    offset = _load_offset()
+    while True:
+        try:
+            updates = await channel_comments_bot.get_updates(
+                offset=offset, timeout=30, allowed_updates=["message"]
+            )
+            for update in updates:
+                offset = update.update_id + 1
+                _save_offset(offset)
+                if update.message:
+                    await process_channel_comment(
+                        {"message": update.message.model_dump()}
+                    )
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            logger.error(f"Channel comments polling error: {e}", exc_info=True)
+            await asyncio.sleep(5)
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     await session_manager.init_session()
 
-    await channel_comments_bot.set_webhook(
-        url=config["TELEGRAM_COMMENTS_BOT_WEBHOOK_URL"]
-    )
-    logger.info(
-        f"Channel comments webhook set to {config['TELEGRAM_COMMENTS_BOT_WEBHOOK_URL']}"
-    )
+    poll_task = asyncio.create_task(_poll_channel_comments())
+    logger.info("Channel comments polling started")
 
     application.state.followup_scheduler = setup_followup_scheduler()
     application.state.followup_scheduler.start()
@@ -27,6 +61,12 @@ async def lifespan(application: FastAPI):
     yield
 
     logger.info("Bot is shutting down...")
+
+    poll_task.cancel()
+    try:
+        await poll_task
+    except asyncio.CancelledError:
+        pass
 
     # shutdown: stop all workers
     for task in user_workers.values():
