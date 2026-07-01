@@ -30,7 +30,7 @@ async def _poll_channel_comments() -> None:
     while True:
         try:
             updates = await channel_comments_bot.get_updates(
-                offset=offset, timeout=30, allowed_updates=["message"]
+                offset=offset, timeout=10, allowed_updates=["message"]
             )
             for update in updates:
                 offset = update.update_id + 1
