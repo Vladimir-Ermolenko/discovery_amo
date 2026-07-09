@@ -199,6 +199,57 @@ _TOURIST_RAW: list[tuple[str, list[str]]] = [
     ),
 ]
 
+_HOTEL_RAW: list[tuple[str, list[str]]] = [
+    (
+        "🏨 Лид просит конкретный отель",
+        [
+            # Direct requests to look at a specific hotel
+            "прошу рассмотреть отель",
+            "прошу посмотреть отель",
+            "можно посмотреть отель",
+            "можно глянуть отель",
+            "рассмотрите отель",
+            "посмотрите на отель",
+            "посмотрите отель",
+            "гляньте на отель",
+            "гляньте отель",
+            "проверьте отель",
+            # Interest in a specific hotel
+            "интересует конкретный отель",
+            "интересует отель",
+            "конкретный отель",
+            "конкретно этот отель",
+            "хочу конкретный отель",
+            "хотим конкретный отель",
+            "хочу именно этот отель",
+            "хотим именно этот отель",
+            "именно в этом отеле",
+            "именно в этот отель",
+            "именно этот отель",
+            "хочу именно отель",
+            "хотим именно отель",
+            "только в этот отель",
+            "только этот отель хотим",
+            "только этот отель хочу",
+            # Found / noticed a specific hotel
+            "присмотрели отель",
+            "присмотрела отель",
+            "присмотрел отель",
+            "смотрели отель",
+            "смотрела отель",
+            "смотрел отель",
+            "видели отель",
+            "видела отель",
+            "видел отель",
+            "нашли отель",
+            "нашла отель",
+            "нашел отель",
+            "облюбовали отель",
+            "приглянулся отель",
+        ],
+    ),
+]
+
 _BOOKING_RAW: list[tuple[str, list[str]]] = [
     (
         "💸 Лид готов бронировать",
@@ -323,6 +374,7 @@ def _build(raw: list[tuple[str, list[str]]]) -> list[tuple[str, str]]:
 
 
 TOURIST_FLAGS: list[tuple[str, str]] = _build(_TOURIST_RAW)
+HOTEL_FLAGS: list[tuple[str, str]] = _build(_HOTEL_RAW)
 BOOKING_FLAGS: list[tuple[str, str]] = _build(_BOOKING_RAW)
 
 _SOURCE_LABELS = {"tg": "Telegram", "vk": "ВКонтакте", "max": "MAX", "email": "Email"}
@@ -339,6 +391,9 @@ class TelegramAlertManager:
         """Return (matched_flag, category) or None. Tourist flags are checked first."""
         text_lower = text.lower()
         for flag, category in TOURIST_FLAGS:
+            if flag in text_lower:
+                return flag, category
+        for flag, category in HOTEL_FLAGS:
             if flag in text_lower:
                 return flag, category
         for flag, category in BOOKING_FLAGS:

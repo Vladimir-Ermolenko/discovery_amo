@@ -133,7 +133,7 @@ def _check_email_sync() -> list[tuple[str, str, str, str]]:
     """
     alerts: list[tuple[str, str, str, str]] = []
 
-    mail = imaplib.IMAP4_SSL(_IMAP_HOST, _IMAP_PORT)
+    mail = imaplib.IMAP4_SSL(_IMAP_HOST, _IMAP_PORT, timeout=60)
     try:
         mail.login(_EMAIL_USER, _EMAIL_PASSWORD)
         mail.select("INBOX", readonly=True)
