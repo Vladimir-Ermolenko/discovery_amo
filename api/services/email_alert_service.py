@@ -226,8 +226,10 @@ async def check_email_alerts() -> None:
                 )
             except Exception as e:
                 logger.error(f"Failed to send email alert for flag «{flag}»: {e}")
+    except (OSError, imaplib.IMAP4.error) as e:
+        logger.warning(f"Email alert check failed (will retry next run): {e}")
     except Exception as e:
-        logger.error(f"Email alert check failed: {e}")
+        logger.error(f"Email alert check failed: {e}", exc_info=True)
 
 
 if __name__ == "__main__":
