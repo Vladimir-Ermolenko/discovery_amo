@@ -110,6 +110,12 @@ async def process_channel_comment(update: dict[str, Any]) -> None:
             entity_id=amo_lead_id,
             note=post_text or "Не удалось найти пост, ответ на который мы получили",
         )
+        await amo_manager.create_note(
+            source="tg",
+            entity_type="leads",
+            entity_id=amo_lead_id,
+            note="ПОЖАЛУЙСТА, ОТПРАВЛЯЙТЕ ПЕРВОЕ СООБЩЕНИЕ ЧЕРЕЗ НАЖАТИЕ НА НИК СЛЕВА –> Telegram Вокзальная (Telegram)",
+        )
 
         # Import comment into AMO chat
         import_response = await amo_manager.import_message(

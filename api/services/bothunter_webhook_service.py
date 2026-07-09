@@ -268,15 +268,16 @@ async def process_webhook_bothunter(
 
         for payload in payloads:
             message_content = payload["text"]
-            import_message_response = await amo_manager.import_message(
-                source=source,
-                message_type="incoming",
-                amo_chat_id=amo_chat_id,
-                text=message_content,
-            )
-            logger.info(
-                f"Imported incoming message: {import_message_response}, message text: {message_content}, user id: {user_id}"
-            )
+            if source != "vk":
+                import_message_response = await amo_manager.import_message(
+                    source=source,
+                    message_type="incoming",
+                    amo_chat_id=amo_chat_id,
+                    text=message_content,
+                )
+                logger.info(
+                    f"Imported incoming message: {import_message_response}, message text: {message_content}, user id: {user_id}"
+                )
 
             flag_match = telegram_alert_manager.find_flag(message_content)
             if flag_match:
