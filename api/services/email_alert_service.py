@@ -2,6 +2,7 @@ import asyncio
 import imaplib
 import email
 import re
+from aiogram.exceptions import TelegramNetworkError, ClientDecodeError
 from email.header import decode_header
 from email.message import Message
 from email.utils import parseaddr
@@ -224,6 +225,8 @@ async def check_email_alerts() -> None:
                     source="email",
                     sender=sender,
                 )
+            except (TelegramNetworkError, ClientDecodeError) as e:
+                logger.warning(f"Failed to send email alert for flag «{flag}» (transient): {e}")
             except Exception as e:
                 logger.error(f"Failed to send email alert for flag «{flag}»: {e}")
     except (OSError, imaplib.IMAP4.error) as e:
