@@ -114,7 +114,11 @@ async def process_channel_comment(update: dict[str, Any]) -> None:
             source="tg",
             entity_type="leads",
             entity_id=amo_lead_id,
-            note="ПОЖАЛУЙСТА, ОТПРАВЛЯЙТЕ ПЕРВОЕ СООБЩЕНИЕ ЧЕРЕЗ НАЖАТИЕ НА НИК СЛЕВА –> Telegram Вокзальная (Telegram)",
+            note=(
+                "ПОЖАЛУЙСТА, ОТПРАВЛЯЙТЕ ПЕРВОЕ СООБЩЕНИЕ ЧЕРЕЗ НАЖАТИЕ НА НИК СЛЕВА –> Telegram Вокзальная (Telegram)"
+                if username
+                else "НЕ УДАЛОСЬ ПОЛУЧИТЬ USERNAME ПОЛЬЗОВАТЕЛЯ В TELEGRAM. ПОЖАЛУЙСТА, НАПИШИТЕ ЛИДУ С РАБОЧЕГО ТЕЛЕФОНА"
+            ),
         )
 
         # Import comment into AMO chat

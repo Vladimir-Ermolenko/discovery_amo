@@ -579,7 +579,7 @@ async def process_webhook_bothunter(
                         "type": "get_selection",
                         "text": messages_history_for_selection,
                     },
-                    timeout=240,
+                    timeout=300,
                 )
                 selection_text = response_json.get("selection")
                 # add getting selection params and addind children to AMO

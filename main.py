@@ -2,7 +2,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from aiogram.exceptions import TelegramNetworkError, ClientDecodeError
+from aiogram.exceptions import TelegramNetworkError, ClientDecodeError, TelegramRetryAfter
 
 from fastapi import FastAPI
 from api.router import router as api_router
@@ -57,8 +57,11 @@ async def _poll_channel_comments() -> None:
                     )
         except asyncio.CancelledError:
             raise
-        except (TelegramNetworkError, ClientDecodeError) as e:
-            logger.warning(f"Channel comments polling transient error (will retry): {e}")
+        except TelegramRetryAfter as e:
+            logger.warning(f"Channel comments polling rate limited, retrying in {e.retry_after}s")
+            await asyncio.sleep(e.retry_after)
+        except (TelegramNetworkError, ClientDecodeError):
+            logger.warning("Channel comments polling transient error (will retry)")
             await asyncio.sleep(5)
         except Exception as e:
             logger.error(f"Channel comments polling error: {e}", exc_info=True)

@@ -8,3 +8,4 @@ __pycache__/
 *.pyc
 flags.txt
 instructions.txt
+ERROR_EXAMPLE.txt

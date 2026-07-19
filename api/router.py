@@ -144,19 +144,6 @@ async def vk_amo_get_lead_id(request: Request):
     return JSONResponse({"lead_id": 0, "contact_id": 0}, status_code=200)
 
 
-# endpoint to receive Telegram updates from the channel discussion group bot
-# @router.post("/tg_channel_comments")
-# async def channel_comments_webhook(request: Request, background_tasks: BackgroundTasks):
-#     response = PlainTextResponse("ok", status_code=200)
-#     try:
-#         update = await request.json()
-#     except JSONDecodeError:
-#         return response
-#     logger.info(f"Received channel comment update: {update}")
-#     background_tasks.add_task(process_channel_comment, update)
-#     return response
-
-
 # endpoint to get messages from manager to lead via AMOcrm UI
 @router.post(f"/max_amo/{config['AMO_CHAT_SCOPE_ID_MAX']}")
 async def max_amo_webhook(request: Request, background_tasks: BackgroundTasks):
@@ -182,3 +169,33 @@ async def max_amo_webhook(request: Request, background_tasks: BackgroundTasks):
 
     # Always respond OK
     return response
+
+
+@router.post("/whatcrm_max")
+async def whatcrm_max_webhook(request: Request):
+    try:
+        update = await request.json()
+    except JSONDecodeError:
+        update = {}
+    logger.info(f"Received WhatCRM MAX webhook: {update}")
+    return PlainTextResponse("ok", status_code=200)
+
+
+@router.post("/whatcrm_telegram")
+async def whatcrm_telegram_webhook(request: Request):
+    try:
+        update = await request.json()
+    except JSONDecodeError:
+        update = {}
+    logger.info(f"Received WhatCRM Telegram webhook: {update}")
+    return PlainTextResponse("ok", status_code=200)
+
+
+@router.post("/whatcrm_whatsapp")
+async def whatcrm_whatsapp_webhook(request: Request):
+    try:
+        update = await request.json()
+    except JSONDecodeError:
+        update = {}
+    logger.info(f"Received WhatCRM WhatsApp webhook: {update}")
+    return PlainTextResponse("ok", status_code=200)
