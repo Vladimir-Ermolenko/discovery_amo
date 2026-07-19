@@ -14,12 +14,31 @@ async def _find_lead_id(source: str, query: str, context: str) -> str | None:
     try:
         resp = await amo_manager.search_contacts(source=source, query=query)
         contacts = ((resp or {}).get("_embedded") or {}).get("contacts") or []
-        if not contacts:
+
+        lead_ids: list[str] = []
+        for contact in contacts:
+            lead_id = await amo_manager.find_lead_id_by_contact(
+                source=source, contact_id=contact["id"]
+            )
+            if lead_id and lead_id not in lead_ids:
+                lead_ids.append(lead_id)
+
+        if not lead_ids:
             return None
-        contact_id = contacts[0]["id"]
-        return await amo_manager.find_lead_id_by_contact(
-            source=source, contact_id=contact_id
-        )
+        if len(lead_ids) == 1:
+            return lead_ids[0]
+
+        # Multiple leads found — pick the most recently updated
+        best_lead_id = None
+        best_updated_at = -1
+        for lead_id in lead_ids:
+            info = await amo_manager.get_lead_info(source=source, lead_id=int(lead_id))
+            updated_at = (info or {}).get("updated_at") or 0
+            if updated_at > best_updated_at:
+                best_updated_at = updated_at
+                best_lead_id = lead_id
+
+        return best_lead_id
     except Exception as e:
         logger.warning(f"WhatCRM {context}: AMO lookup failed for query={query!r}: {e}")
         return None
