@@ -10,7 +10,7 @@ class LoggingConfigurator:
     @staticmethod
     def get_named_logger(name: str, log_rel_path: str, log_file_name: str) -> Logger:
         logger = logging.getLogger(name)
-        if logger.hasHandlers():
+        if logger.handlers:
             return logger
         logger.setLevel(logging.INFO)
         logger.propagate = False
