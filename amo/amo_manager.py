@@ -345,6 +345,21 @@ class AmoManager:
 
         return response
 
+    async def search_contacts(self, source: str, query: str):
+        response = await self.session_manager.get(
+            urljoin(self.base_url, "contacts"),
+            headers=self._get_headers(source),
+            params={"query": query},
+        )
+        return response
+
+    async def find_lead_id_by_contact(self, source: str, contact_id: int | str) -> str | None:
+        links_response = await self.get_links_by_contact(source, [str(contact_id)])
+        for link in ((links_response or {}).get("_embedded") or {}).get("links") or []:
+            if link.get("to_entity_type") == "leads":
+                return str(link["to_entity_id"])
+        return None
+
     async def create_note(
         self, source: str, entity_type: str, entity_id: int | str, note: str
     ):

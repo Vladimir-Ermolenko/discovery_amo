@@ -24,6 +24,9 @@ config = ConfigReader(config_rel_path="api/core/config.yaml").get_config()
 logger = LoggingConfigurator.get_logger(
     log_rel_path=config["LOG_REL_PATH"], log_file_name="info.log"
 )
+whatcrm_logger = LoggingConfigurator.get_named_logger(
+    name="whatcrm", log_rel_path=config["LOG_REL_PATH"], log_file_name="whatcrm_info.log"
+)
 logging.getLogger("apscheduler").setLevel(logging.WARNING)
 
 session_manager = SessionManager()

@@ -377,7 +377,7 @@ TOURIST_FLAGS: list[tuple[str, str]] = _build(_TOURIST_RAW)
 HOTEL_FLAGS: list[tuple[str, str]] = _build(_HOTEL_RAW)
 BOOKING_FLAGS: list[tuple[str, str]] = _build(_BOOKING_RAW)
 
-_SOURCE_LABELS = {"tg": "Telegram", "vk": "ВКонтакте", "max": "MAX", "email": "Email"}
+_SOURCE_LABELS = {"tg": "Telegram", "vk": "ВКонтакте", "max": "MAX", "email": "Email", "whatcrm_tg": "WhatCRM Telegram", "whatcrm_wa": "WhatCRM WhatsApp"}
 
 
 class TelegramAlertManager:

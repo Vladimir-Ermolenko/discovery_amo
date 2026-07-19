@@ -8,9 +8,10 @@ from api.services.amo_tg_webhook_service import process_webhook_amo_tg
 from api.services.amo_vk_webhook_service import process_webhook_amo_vk
 from api.services.amo_max_webhook_service import process_webhook_amo_max
 from api.services.user_queues import enqueue_payload
+from api.services.whatcrm_service import process_whatcrm_whatsapp, process_whatcrm_telegram
 
 # from api.services.tg_channel_comments_service import process_channel_comment
-from api.core.dependencies import logger, config, amo_manager
+from api.core.dependencies import logger, whatcrm_logger, config, amo_manager
 
 
 router = APIRouter()
@@ -177,25 +178,27 @@ async def whatcrm_max_webhook(request: Request):
         update = await request.json()
     except JSONDecodeError:
         update = {}
-    logger.info(f"Received WhatCRM MAX webhook: {update}")
+    whatcrm_logger.info(f"Received WhatCRM MAX webhook: {update}")
     return PlainTextResponse("ok", status_code=200)
 
 
 @router.post("/whatcrm_telegram")
-async def whatcrm_telegram_webhook(request: Request):
+async def whatcrm_telegram_webhook(request: Request, background_tasks: BackgroundTasks):
     try:
         update = await request.json()
     except JSONDecodeError:
         update = {}
-    logger.info(f"Received WhatCRM Telegram webhook: {update}")
+    whatcrm_logger.info(f"Received WhatCRM Telegram webhook: {update}")
+    background_tasks.add_task(process_whatcrm_telegram, update)
     return PlainTextResponse("ok", status_code=200)
 
 
 @router.post("/whatcrm_whatsapp")
-async def whatcrm_whatsapp_webhook(request: Request):
+async def whatcrm_whatsapp_webhook(request: Request, background_tasks: BackgroundTasks):
     try:
         update = await request.json()
     except JSONDecodeError:
         update = {}
-    logger.info(f"Received WhatCRM WhatsApp webhook: {update}")
+    whatcrm_logger.info(f"Received WhatCRM WhatsApp webhook: {update}")
+    background_tasks.add_task(process_whatcrm_whatsapp, update)
     return PlainTextResponse("ok", status_code=200)
