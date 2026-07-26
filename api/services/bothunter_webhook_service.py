@@ -430,26 +430,24 @@ async def process_webhook_bothunter(
                 else:
                     # rebuild previous selection messages to not include all data
                     if (
-                        message_text.lower().find(
-                            "вот подборка туров по вашему запросу"
+                        (
+                            message_text.lower().find(
+                                "вот подборка туров по вашему запросу"
+                            )
+                            != -1
                         )
-                        != -1
-                    ):
-                        message_text = "Вот подборка туров по вашему запросу..."
-                        confirmed = 0
-                    elif (
-                        message_text.lower().find(
-                            "на конкретную дату, к сожалению, нет рейсов, поэтому"
+                        or (
+                            message_text.lower().find(
+                                "на конкретную дату, к сожалению, нет рейсов, поэтому"
+                            )
+                            != -1
                         )
-                        != -1
-                    ):
-                        message_text = "Вот подборка туров по вашему запросу..."
-                        confirmed = 0
-                    elif (
-                        message_text.lower().find(
-                            "к сожалению, не удалось сформировать ссылку на подборку. отправляю"
+                        or (
+                            message_text.lower().find(
+                                "к сожалению, не удалось сформировать ссылку на подборку. отправляю"
+                            )
+                            != -1
                         )
-                        != -1
                     ):
                         message_text = "Вот подборка туров по вашему запросу..."
                         confirmed = 0
@@ -582,6 +580,12 @@ async def process_webhook_bothunter(
                 # add getting selection params and addind children to AMO
                 selection_params = response_json.get("params_processed") or {}
                 api_params = selection_params.get("api_params") or {}
+                adults = api_params.get("adults")
+                if isinstance(adults, str):
+                    adults = int(adults)
+                adults_more_than_n = api_params.get("adults_more_than_n")
+                if isinstance(adults_more_than_n, str):
+                    adults_more_than_n = int(adults_more_than_n)
                 children_num = api_params.get("child")
                 child_ages = [
                     api_params.get("child_age_1"),
@@ -665,6 +669,12 @@ async def process_webhook_bothunter(
                         )
                         return
 
+                if adults_more_than_n == 1:
+                    if adults == 1:
+                        selection_text += f"\n\nПосчитала подборку для {adults} человека, если нужно для другого количества – пожалуйста, скажите, пересчитаю."
+                    else:
+                        selection_text += f"\n\nПосчитала подборку для {adults} человек, если нужно для другого количества – пожалуйста, скажите, пересчитаю."
+
                 try:
                     await messanger_manager.send_message(
                         chat_id=chat_id, text=selection_text, source=source
@@ -720,12 +730,12 @@ async def process_webhook_bothunter(
                 logger.info(
                     f"Imported outgoing message with selection: {import_message_response}, user_id: {user_id}"
                 )
-                if amo_id in not_processed_ids_dict.keys():
+                if amo_id in not_processed_ids_dict:
                     await amo_manager.move_deal(
                         source=source, lead_id=amo_id, status_id_to_move=74461338
                     )
                     logger.info(f"Moved lead: {amo_id} to processed by bot")
-                elif amo_id in processed_by_bot_ids_dict.keys():
+                elif amo_id in processed_by_bot_ids_dict:
                     logger.info(f"Lead: {amo_id} already in processed by bot")
                 else:
                     logger.info(
