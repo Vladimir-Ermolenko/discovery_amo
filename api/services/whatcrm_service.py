@@ -59,7 +59,7 @@ async def process_whatcrm_whatsapp(update: dict[str, Any]) -> None:
         matched_flag, category = flag_match
 
         sender_name = msg.get("senderName") or msg.get("chatName") or ""
-        phone = _normalize_phone(msg.get("chatName") or "")
+        phone = _normalize_phone(msg.get("from") or msg.get("chatId") or "")
         lead_id = await _find_lead_id("tg", phone, "WA") if phone else None
 
         try:
@@ -96,8 +96,11 @@ async def process_whatcrm_telegram(update: dict[str, Any]) -> None:
         sender_name = msg.get("senderName") or msg.get("chatName") or ""
         sender = msg.get("sender") or {}
         usernames = (sender.get("usernames") or {}).get("activeUsernames") or []
+        phone = _normalize_phone(sender.get("phoneNumber") or "")
         query = usernames[0] if usernames else (msg.get("chatName") or "")
         lead_id = await _find_lead_id("tg", query, "TG") if query else None
+        if not lead_id and phone:
+            lead_id = await _find_lead_id("tg", phone, "TG")
 
         try:
             await telegram_alert_manager.send_alert(
