@@ -39,7 +39,7 @@ class MessangerManager:
         if nights_to is not None:
             nights_to = int(nights_to)
         adults = params.get("adults")
-        if adults is not None and adults != "2+":
+        if adults is not None:
             adults = int(adults)
 
         necessary_params_dict = {
@@ -85,18 +85,18 @@ class MessangerManager:
                 else:
                     message += f"\n– на {nights_from} – {nights_to} дней,"
 
-            two_plus_adults = False
+            adults_more_than_n = params.get("adults_more_than_n") == "1"
             if adults:
-                if adults == "2+":
-                    adults = 2
-                    two_plus_adults = True
-
-                if adults == 1:
-                    message += f"\n– на {adults} человека."
-                elif adults == 2 and two_plus_adults:
-                    message += "\n– на двух и более человек."
+                if adults_more_than_n:
+                    if adults == 1:
+                        message += f"\n– на {adults} и более человека."
+                    else:
+                        message += f"\n– на {adults} и более человек."
                 else:
-                    message += f"\n– на {adults} человек."
+                    if adults == 1:
+                        message += f"\n– на {adults} человека."
+                    else:
+                        message += f"\n– на {adults} человек."
 
             if list(necessary_params_dict.values()).count(None) == 0:
                 message += "\n\nЕсли я где-то ошиблась, пожалуйста, поправьте.\nЕсли всё корректно, то напишите об этом, пожалуйста, и я сформирую вам подборку туров."
@@ -128,8 +128,11 @@ class MessangerManager:
 
             message += "\n\nТакже, напишите, пожалуйста, как могу к Вам обращаться? Не высветилось имя("
 
-            if two_plus_adults:
-                message += "\n\nВы указали, что отдыхать поедут более двух человек. Подскажите, каким составом планируете полететь? Если среди туристов есть дети, то нам важен их возраст для правильного расчета😊"
+            if adults_more_than_n and adults:
+                if adults == 1:
+                    message += f"\n\nВы указали, что отдыхать поедут более {adults} человека. Подскажите, каким составом планируете полететь? Если среди туристов есть дети, то нам важен их возраст для правильного расчета 😊"
+                else:
+                    message += f"\n\nВы указали, что отдыхать поедут более {adults} человек. Подскажите, каким составом планируете полететь? Если среди туристов есть дети, то нам важен их возраст для правильного расчета 😊"
 
         else:
             message = "Напомню, меня зовут Надежда, я ваш помощник по путешествиям в турагентстве Discovery. К сожалению, совсем не удалось разобраться какой тур вас интересует.\nПодскажите, в какую страну планируете отправиться?\n\nТакже, напишите, пожалуйста, как могу к Вам обращаться? Не высветилось имя("
