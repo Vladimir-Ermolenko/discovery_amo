@@ -1,9 +1,9 @@
 import random
 from typing import Any
 
+from messanger_manager.max_manager.max_manager import MaxManager
 from messanger_manager.telegram_manager.telegram_manager import TelegramManager
 from messanger_manager.vk_manager.vk_manager import VkManager
-from messanger_manager.max_manager.max_manager import MaxManager
 
 
 class MessangerManager:

@@ -1,18 +1,18 @@
 from json import JSONDecodeError
 
-from fastapi import APIRouter, Request, BackgroundTasks
-from fastapi.responses import PlainTextResponse, JSONResponse
+from fastapi import APIRouter, BackgroundTasks, Request
+from fastapi.responses import JSONResponse, PlainTextResponse
 
-from api.services.bothunter_webhook_service import process_webhook_bothunter
+from api.core.dependencies import amo_manager, config, logger, whatcrm_logger
+from api.services.amo_max_webhook_service import process_webhook_amo_max
 from api.services.amo_tg_webhook_service import process_webhook_amo_tg
 from api.services.amo_vk_webhook_service import process_webhook_amo_vk
-from api.services.amo_max_webhook_service import process_webhook_amo_max
+from api.services.bothunter_webhook_service import process_webhook_bothunter
 from api.services.user_queues import enqueue_payload
-from api.services.whatcrm_service import process_whatcrm_whatsapp, process_whatcrm_telegram
-
-# from api.services.tg_channel_comments_service import process_channel_comment
-from api.core.dependencies import logger, whatcrm_logger, config, amo_manager
-
+from api.services.whatcrm_service import (
+    process_whatcrm_telegram,
+    process_whatcrm_whatsapp,
+)
 
 router = APIRouter()
 

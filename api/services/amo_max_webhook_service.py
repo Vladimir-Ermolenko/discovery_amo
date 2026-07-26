@@ -1,15 +1,15 @@
 from typing import Any
 
 from aiohttp.client_exceptions import ClientResponseError
-from pg.models import bothunter_leads_table
 
 from api.core.dependencies import (
+    AMO_MAX_BOT_BLOCKED_NOTE,
+    amo_manager,
     logger,
     messanger_manager,
-    amo_manager,
     postgresql_manager,
-    AMO_MAX_BOT_BLOCKED_NOTE,
 )
+from pg.models import bothunter_leads_table
 
 SOURCE: str = "max"
 

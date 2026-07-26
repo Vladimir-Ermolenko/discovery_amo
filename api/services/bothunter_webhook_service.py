@@ -1,37 +1,34 @@
-import json
 import asyncio
+import json
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from aiogram.exceptions import TelegramForbiddenError
 from aiohttp import ClientTimeout
 from aiohttp.client_exceptions import ClientResponseError
-
-from chatgpt.chatgpt_manager import ChatGPTManager
-
-from pg.models import bothunter_leads_table
 from sqlalchemy import func
 
 from api.core.dependencies import (
-    amo_manager,
-    logger,
-    session_manager,
-    postgresql_manager,
-    messanger_manager,
-    telegram_alert_manager,
-    TELEGRAM_ERROR_MESSAGE,
-    TELEGRAM_PRESELECTION_MESSAGE_1,
-    TELEGRAM_PRESELECTION_MESSAGE_2,
-    TELEGRAM_POSTSELECTION_MESSAGE_1,
-    TELEGRAM_POSTSELECTION_MESSAGE_2,
-    TELEGRAM_LIMIT_EXCEEDED_MESSAGE,
+    AMO_MAX_BOT_BLOCKED_NOTE,
+    AMO_TELEGRAM_BOT_BLOCKED_NOTE,
     TELEGRAM_EMPTY_SELECTION_MESSAGE,
     TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE,
+    TELEGRAM_ERROR_MESSAGE,
     TELEGRAM_INVALID_DEPARTURE_MESSAGE,
-    AMO_TELEGRAM_BOT_BLOCKED_NOTE,
-    AMO_MAX_BOT_BLOCKED_NOTE,
+    TELEGRAM_LIMIT_EXCEEDED_MESSAGE,
+    TELEGRAM_POSTSELECTION_MESSAGE_1,
+    TELEGRAM_POSTSELECTION_MESSAGE_2,
+    TELEGRAM_PRESELECTION_MESSAGE_1,
+    TELEGRAM_PRESELECTION_MESSAGE_2,
+    amo_manager,
+    logger,
+    messanger_manager,
+    postgresql_manager,
+    session_manager,
+    telegram_alert_manager,
 )
-
+from chatgpt.chatgpt_manager import ChatGPTManager
+from pg.models import bothunter_leads_table
 
 # ---------- helpers ----------
 

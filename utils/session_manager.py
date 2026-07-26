@@ -2,7 +2,8 @@ import asyncio
 import logging
 import time
 from typing import Any
-from aiohttp import ClientSession, ClientTimeout, ClientConnectionError
+
+from aiohttp import ClientConnectionError, ClientSession, ClientTimeout
 from aiohttp.client_exceptions import ContentTypeError
 
 logger = logging.getLogger(__name__)

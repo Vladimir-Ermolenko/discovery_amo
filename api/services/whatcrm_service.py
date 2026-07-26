@@ -1,7 +1,8 @@
 import re
 from typing import Any
 
-from api.core.dependencies import amo_manager, telegram_alert_manager, whatcrm_logger as logger
+from api.core.dependencies import amo_manager, telegram_alert_manager
+from api.core.dependencies import whatcrm_logger as logger
 
 _PHONE_RE = re.compile(r"[^\d]")
 

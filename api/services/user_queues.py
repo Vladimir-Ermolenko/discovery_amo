@@ -1,9 +1,9 @@
 import asyncio
-from typing import Any, Dict
 from time import monotonic
+from typing import Any, Dict
 
+from api.core.dependencies import create_chatgpt_manager, logger
 from api.services.bothunter_webhook_service import process_webhook_bothunter
-from api.core.dependencies import logger, create_chatgpt_manager
 
 user_queues: Dict[str, asyncio.Queue[Any]] = {}
 user_workers: Dict[str, asyncio.Task[Any]] = {}

@@ -1,6 +1,7 @@
 from typing import Any
-from sqlalchemy import select, insert, update, ColumnElement
-from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sessionmaker
+
+from sqlalchemy import ColumnElement, insert, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from pg.models import bothunter_leads_table
 

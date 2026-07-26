@@ -1,23 +1,22 @@
 import logging
 
+from aiogram import Bot
+from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.client.telegram import TelegramAPIServer
+
+from amo.amo_manager import AmoManager
+from chatgpt.chatgpt_manager import ChatGPTManager
+from messanger_manager.max_manager.max_manager import MaxManager
 from messanger_manager.messanger_manager import MessangerManager
+from messanger_manager.telegram_alert_manager.telegram_alert_manager import (
+    TelegramAlertManager,
+)
+from messanger_manager.telegram_manager.telegram_manager import TelegramManager
+from messanger_manager.vk_manager.vk_manager import VkManager
 from pg.postgresql_manager import PostgresqlManager
 from utils.config_reader import ConfigReader
 from utils.logging_configurator import LoggingConfigurator
 from utils.session_manager import SessionManager
-
-from chatgpt.chatgpt_manager import ChatGPTManager
-from amo.amo_manager import AmoManager
-from aiogram import Bot
-from aiogram.client.telegram import TelegramAPIServer
-from aiogram.client.session.aiohttp import AiohttpSession
-from messanger_manager.telegram_manager.telegram_manager import TelegramManager
-from messanger_manager.vk_manager.vk_manager import VkManager
-from messanger_manager.max_manager.max_manager import MaxManager
-from messanger_manager.telegram_alert_manager.telegram_alert_manager import (
-    TelegramAlertManager,
-)
-
 
 config = ConfigReader(config_rel_path="api/core/config.yaml").get_config()
 

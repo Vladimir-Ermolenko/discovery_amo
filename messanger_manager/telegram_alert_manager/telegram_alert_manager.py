@@ -2,8 +2,8 @@ import asyncio
 import re
 
 from aiogram import Bot
-from aiogram.client.telegram import TelegramAPIServer
 from aiogram.client.session.aiohttp import AiohttpSession
+from aiogram.client.telegram import TelegramAPIServer
 
 # Within each group flags are sorted longest-first so the most specific match is reported.
 # Tourist flags are always checked before booking flags.

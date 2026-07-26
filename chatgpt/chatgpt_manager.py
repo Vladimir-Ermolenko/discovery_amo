@@ -1,5 +1,6 @@
 import json
 from typing import Any, cast
+
 from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 

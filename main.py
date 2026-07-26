@@ -2,14 +2,17 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from aiogram.exceptions import TelegramNetworkError, ClientDecodeError, TelegramRetryAfter
-
+from aiogram.exceptions import (
+    ClientDecodeError,
+    TelegramNetworkError,
+    TelegramRetryAfter,
+)
 from fastapi import FastAPI
-from api.router import router as api_router
 
-from api.core.dependencies import session_manager, logger, channel_comments_bot
-from api.services.user_queues import user_workers
+from api.core.dependencies import channel_comments_bot, logger, session_manager
+from api.router import router as api_router
 from api.services.tg_channel_comments_service import process_channel_comment
+from api.services.user_queues import user_workers
 from utils.job_scheduler import setup_followup_scheduler
 
 _OFFSET_FILE = Path(__file__).parent / "api" / "core" / "tg_comments_offset.txt"

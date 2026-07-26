@@ -1,5 +1,14 @@
-from sqlalchemy import Table, Column, Text, MetaData, String, BigInteger, Integer, Boolean
-from sqlalchemy.dialects.postgresql import TIMESTAMP, CHAR, UUID
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    Column,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    Text,
+)
+from sqlalchemy.dialects.postgresql import CHAR, TIMESTAMP, UUID
 from sqlalchemy.sql import func
 
 # Metadata is a container for table definitions

@@ -1,15 +1,15 @@
 import asyncio
-import imaplib
 import email
+import imaplib
 import re
-from aiogram.exceptions import TelegramNetworkError, ClientDecodeError
 from email.header import decode_header
 from email.message import Message
 from email.utils import parseaddr
 from pathlib import Path
 
-from api.core.dependencies import config, logger, telegram_alert_manager
+from aiogram.exceptions import ClientDecodeError, TelegramNetworkError
 
+from api.core.dependencies import config, logger, telegram_alert_manager
 
 _EMAIL_FLAGS_RAW: list[tuple[str, list[str]]] = [
     (

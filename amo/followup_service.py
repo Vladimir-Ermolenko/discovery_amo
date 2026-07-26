@@ -5,14 +5,14 @@ from aiogram.exceptions import TelegramForbiddenError
 from aiohttp.client_exceptions import ClientResponseError
 
 from api.core.dependencies import (
-    logger,
+    AMO_MAX_BOT_BLOCKED_NOTE,
+    AMO_TELEGRAM_BOT_BLOCKED_NOTE,
+    TELEGRAM_PING_1_MESSAGE,
+    TELEGRAM_PRICE_FOLLOWUP_MESSAGE,
     amo_manager,
+    logger,
     messanger_manager,
     postgresql_manager,
-    TELEGRAM_PRICE_FOLLOWUP_MESSAGE,
-    TELEGRAM_PING_1_MESSAGE,
-    AMO_TELEGRAM_BOT_BLOCKED_NOTE,
-    AMO_MAX_BOT_BLOCKED_NOTE,
 )
 from pg.models import bothunter_leads_table
 

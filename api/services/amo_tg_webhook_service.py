@@ -1,9 +1,15 @@
 from typing import Any
 
-from pg.models import bothunter_leads_table
 from aiogram.exceptions import TelegramForbiddenError
 
-from api.core.dependencies import logger, messanger_manager, amo_manager, postgresql_manager, AMO_TELEGRAM_BOT_BLOCKED_NOTE
+from api.core.dependencies import (
+    AMO_TELEGRAM_BOT_BLOCKED_NOTE,
+    amo_manager,
+    logger,
+    messanger_manager,
+    postgresql_manager,
+)
+from pg.models import bothunter_leads_table
 
 SOURCE: str = "tg"
 

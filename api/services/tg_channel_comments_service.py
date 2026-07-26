@@ -1,7 +1,7 @@
 from typing import Any
 
+from api.core.dependencies import amo_manager, config, logger, postgresql_manager
 from pg.models import bothunter_leads_table
-from api.core.dependencies import amo_manager, postgresql_manager, logger, config
 
 _COMMENTS_CHAT_ID = int(config["TELEGRAM_COMMENTS_CHAT_ID"])
 TRIGGER_COMMENTS: list[str] = ["+"]

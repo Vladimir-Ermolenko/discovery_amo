@@ -9,3 +9,4 @@ __pycache__/
 flags.txt
 instructions.txt
 ERROR_EXAMPLE.txt
+*_example.txt
