@@ -1,4 +1,5 @@
 import asyncio
+import re
 
 from aiogram import Bot
 from aiogram.client.telegram import TelegramAPIServer
@@ -364,18 +365,19 @@ _BOOKING_RAW: list[tuple[str, list[str]]] = [
 ]
 
 
-def _build(raw: list[tuple[str, list[str]]]) -> list[tuple[str, str]]:
-    """Flatten (category, flags) pairs and sort longest-first."""
-    return sorted(
+def _build(raw: list[tuple[str, list[str]]]) -> list[tuple[str, str, re.Pattern]]:
+    """Flatten (category, flags) pairs, sort longest-first, and compile word-boundary patterns."""
+    pairs = sorted(
         [(flag, category) for category, flags in raw for flag in flags],
         key=lambda x: len(x[0]),
         reverse=True,
     )
+    return [(flag, category, re.compile(r"\b" + re.escape(flag) + r"\b")) for flag, category in pairs]
 
 
-TOURIST_FLAGS: list[tuple[str, str]] = _build(_TOURIST_RAW)
-HOTEL_FLAGS: list[tuple[str, str]] = _build(_HOTEL_RAW)
-BOOKING_FLAGS: list[tuple[str, str]] = _build(_BOOKING_RAW)
+TOURIST_FLAGS: list[tuple[str, str, re.Pattern]] = _build(_TOURIST_RAW)
+HOTEL_FLAGS: list[tuple[str, str, re.Pattern]] = _build(_HOTEL_RAW)
+BOOKING_FLAGS: list[tuple[str, str, re.Pattern]] = _build(_BOOKING_RAW)
 
 _SOURCE_LABELS = {"tg": "Telegram", "vk": "ВКонтакте", "max": "MAX", "email": "Email", "whatcrm_tg": "WhatCRM Telegram", "whatcrm_wa": "WhatCRM WhatsApp"}
 
@@ -390,14 +392,14 @@ class TelegramAlertManager:
     def find_flag(text: str) -> tuple[str, str] | None:
         """Return (matched_flag, category) or None. Tourist flags are checked first."""
         text_lower = text.lower()
-        for flag, category in TOURIST_FLAGS:
-            if flag in text_lower:
+        for flag, category, pattern in TOURIST_FLAGS:
+            if pattern.search(text_lower):
                 return flag, category
-        for flag, category in HOTEL_FLAGS:
-            if flag in text_lower:
+        for flag, category, pattern in HOTEL_FLAGS:
+            if pattern.search(text_lower):
                 return flag, category
-        for flag, category in BOOKING_FLAGS:
-            if flag in text_lower:
+        for flag, category, pattern in BOOKING_FLAGS:
+            if pattern.search(text_lower):
                 return flag, category
         return None
 
