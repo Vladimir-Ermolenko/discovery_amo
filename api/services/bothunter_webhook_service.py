@@ -36,6 +36,12 @@ from utils.task_logging import log_task_exceptions
 
 MAILING_LEAD_MARKER = "лид с рассылки"
 
+STATUS_NOT_PROCESSED = 74461334
+STATUS_PROCESSED_BY_BOT = 74461338
+STATUS_IN_PROGRESS = 74710254
+# the only statuses the bot is allowed to talk to a lead in
+ELIGIBLE_STATUS_IDS = (STATUS_NOT_PROCESSED, STATUS_PROCESSED_BY_BOT)
+
 
 @dataclass(frozen=True)
 class _LeadContext:
@@ -123,6 +129,41 @@ async def _mirror_outgoing_to_amo(source: str, amo_chat_id: str, text: str):
         status="delivered",
     )
     return import_message_response
+
+
+async def _current_status_id(ctx: _LeadContext) -> int | None:
+    """
+    Read the deal's status straight from AMO, rather than from a dict that was
+    fetched before a long wait.
+
+    Returns None when AMO would not answer. Callers treat that as "carry on":
+    we have already promised the lead a selection, and an AMO hiccup is a worse
+    reason to leave them hanging than the risk of one stray message.
+    """
+    try:
+        lead_info = await amo_manager.get_lead_info(
+            source=ctx.source, lead_id=ctx.amo_id
+        )
+    except Exception as e:
+        logger.warning(f"Couldn't read current status of lead {ctx.amo_id}: {e}")
+        return None
+    return (lead_info or {}).get("status_id")
+
+
+def _may_still_message(ctx: _LeadContext, status_id: int | None, step: str) -> bool:
+    """False once the deal has left the statuses the bot may act on."""
+    if status_id is None:
+        logger.warning(
+            f"Status of lead {ctx.amo_id} unknown, sending {step} anyway"
+        )
+        return True
+    if status_id not in ELIGIBLE_STATUS_IDS:
+        logger.info(
+            f"Lead {ctx.amo_id} moved to status {status_id} while the {step} was "
+            f"being prepared — not sending it"
+        )
+        return False
+    return True
 
 
 async def _send_and_mirror(
@@ -423,7 +464,7 @@ async def process_webhook_bothunter(
                     return
 
                 await amo_manager.move_deal(
-                    source=source, lead_id=amo_id, status_id_to_move=74710254
+                    source=source, lead_id=amo_id, status_id_to_move=STATUS_IN_PROGRESS
                 )
                 logger.info(f'Moved lead: {amo_id} to "in progress".')
                 return
@@ -546,6 +587,12 @@ async def process_webhook_bothunter(
                     },
                     timeout=300,
                 )
+
+                # Building the selection takes minutes, so the status dicts
+                # fetched before it are stale by now — a manager may have taken
+                # the lead over in the meantime. Re-read the deal itself.
+                current_status_id = await _current_status_id(ctx)
+
                 selection_text = response_json.get("selection")
                 # add getting selection params and addind children to AMO
                 selection_params = response_json.get("params_processed") or {}
@@ -601,6 +648,11 @@ async def process_webhook_bothunter(
                         message_to_send = TELEGRAM_EMPTY_SELECTION_MESSAGE
                         logger.warning("Got empty selection response")
 
+                    if not _may_still_message(
+                        ctx, current_status_id, "empty selection message"
+                    ):
+                        return
+
                     if not await _send_and_mirror(
                         ctx,
                         message_to_send,
@@ -610,7 +662,9 @@ async def process_webhook_bothunter(
                         return
 
                     await amo_manager.move_deal(
-                        source=source, lead_id=amo_id, status_id_to_move=74710254
+                        source=source,
+                        lead_id=amo_id,
+                        status_id_to_move=STATUS_IN_PROGRESS,
                     )
                     logger.info(f'Moved lead: {amo_id} to "in progress".')
                     return
@@ -620,6 +674,9 @@ async def process_webhook_bothunter(
                         selection_text += f"\n\nПосчитала подборку для {adults} человека, если нужно для другого количества – пожалуйста, скажите, пересчитаю."
                     else:
                         selection_text += f"\n\nПосчитала подборку для {adults} человек, если нужно для другого количества – пожалуйста, скажите, пересчитаю."
+
+                if not _may_still_message(ctx, current_status_id, "selection"):
+                    return
 
                 # mirrored further down instead: the counter must be bumped
                 # before the message is imported into AMO
@@ -659,16 +716,26 @@ async def process_webhook_bothunter(
                 logger.info(
                     f"Imported outgoing message with selection: {import_message_response}, user_id: {user_id}"
                 )
-                if amo_id in not_processed_ids_dict:
+                # decided from the freshly read status, not from the dicts
+                # fetched before the selection was built: moving a lead a
+                # manager has just picked up back to "processed by bot" would
+                # take it out of their hands
+                if current_status_id == STATUS_NOT_PROCESSED:
                     await amo_manager.move_deal(
-                        source=source, lead_id=amo_id, status_id_to_move=74461338
+                        source=source,
+                        lead_id=amo_id,
+                        status_id_to_move=STATUS_PROCESSED_BY_BOT,
                     )
                     logger.info(f"Moved lead: {amo_id} to processed by bot")
-                elif amo_id in processed_by_bot_ids_dict:
+                elif current_status_id == STATUS_PROCESSED_BY_BOT:
                     logger.info(f"Lead: {amo_id} already in processed by bot")
+                elif current_status_id is None:
+                    logger.warning(
+                        f"Couldn't read the status of lead: {amo_id}, leaving it where it is"
+                    )
                 else:
                     logger.info(
-                        f"Somehow lead: {amo_id} is not in not processed and not in processed by bot"
+                        f"Lead: {amo_id} is in status {current_status_id}, not moving it"
                     )
 
                 await asyncio.sleep(10)
@@ -704,6 +771,14 @@ async def process_webhook_bothunter(
                     logger.error(
                         f"Caught RuntimeError: {e}. Most probably got unexpected error status from selection service"
                     )
+
+                # re-read rather than reuse: run_job can burn its full 300s
+                # timeout before landing here, and it may have failed before
+                # current_status_id was ever assigned
+                if not _may_still_message(
+                    ctx, await _current_status_id(ctx), "error after preselection message"
+                ):
+                    return
 
                 await _send_and_mirror(
                     ctx,
