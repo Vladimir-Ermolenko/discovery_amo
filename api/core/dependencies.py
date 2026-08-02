@@ -120,6 +120,11 @@ AMO_TELEGRAM_BOT_BLOCKED_NOTE = config["AMO_TELEGRAM_BOT_BLOCKED_NOTE"]
 AMO_VK_BOT_BLOCKED_NOTE = config["AMO_VK_BOT_BLOCKED_NOTE"]
 AMO_MAX_BOT_BLOCKED_NOTE = config["AMO_MAX_BOT_BLOCKED_NOTE"]
 
+# left on a lead the manager tried to write to from the AMO UI when the bot has
+# no chat with them — typically a lead created from channel comments, who never
+# opened a dialog with the bot
+AMO_TELEGRAM_CHAT_NOT_FOUND_NOTE = config["AMO_TELEGRAM_CHAT_NOT_FOUND_NOTE"]
+
 # note left on the AMO lead when a messenger tells us we can no longer write to
 # them — the wording names the channel, so it has to follow the lead's source
 AMO_BOT_BLOCKED_NOTES = {

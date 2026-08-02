@@ -1,12 +1,21 @@
 import random
 from typing import Any
 
-from aiogram.exceptions import TelegramForbiddenError
+from aiogram.exceptions import TelegramBadRequest, TelegramForbiddenError
 
-from messanger_manager.exceptions import BotBlockedError
+from messanger_manager.exceptions import BotBlockedError, ChatNotFoundError
 from messanger_manager.max_manager.max_manager import MaxManager
 from messanger_manager.telegram_manager.telegram_manager import TelegramManager
 from messanger_manager.vk_manager.vk_manager import VkManager
+
+# TelegramBadRequest covers everything Telegram rejects, most of which is our
+# fault (message too long, bad entities) and must keep bubbling up. These are
+# the phrasings that mean "this id is not a chat we can write to".
+_CHAT_NOT_FOUND_MESSAGES = (
+    "chat not found",
+    "user not found",
+    "peer_id_invalid",
+)
 
 
 class MessangerManager:
@@ -25,18 +34,28 @@ class MessangerManager:
         Send `text` to `chat_id` through the messenger `source` belongs to.
 
         Raises:
-            BotBlockedError: If the lead cannot be messaged by our bot. Every
-                messenger signals this differently, so it is normalised here
-                and callers only ever have to handle this one exception.
+            UndeliverableError: If the lead cannot be reached through this
+                channel — BotBlockedError when they blocked us,
+                ChatNotFoundError when no chat with them exists. Every
+                messenger signals these differently, so they are normalised
+                here and callers handle the one base exception.
             MessengerError: For any other messenger-side send failure.
             ValueError: If `source` is not a known messenger.
         """
         if source == "tg":
             try:
-                await self.telegram_manger.bot.send_message(chat_id=chat_id, text=text)
+                # through TelegramManager, not straight at .bot: that is where
+                # the retries for transient network errors and 429s live
+                await self.telegram_manger.send_message(chat_id=chat_id, text=text)
             except TelegramForbiddenError as e:
                 raise BotBlockedError(
                     f"Telegram forbidden for chat_id={chat_id}: {e}"
+                ) from e
+            except TelegramBadRequest as e:
+                if not any(m in str(e).lower() for m in _CHAT_NOT_FOUND_MESSAGES):
+                    raise
+                raise ChatNotFoundError(
+                    f"No Telegram chat with chat_id={chat_id}: {e}"
                 ) from e
         elif source == "vk":
             await self.vk_manager.send_message(peer_id=chat_id, text=text)

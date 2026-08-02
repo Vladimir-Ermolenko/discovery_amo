@@ -589,7 +589,15 @@ class AmoManager:
         message_id: str,
         status: Literal["delivered", "read", "error"],
         error_reason: Optional[Literal["blocked", "internal", "unknown"]] = None,
+        error_message: Optional[str] = None,
     ):
+        """
+        Report how an imported message ended up.
+
+        `error_message` is the free-text amoCRM shows next to a failed message;
+        without it a 905 falls back to a bare "unknown error", which tells the
+        manager nothing about what to do next.
+        """
         scope_id = self._get_scope_id(source)
         chat_secret = self._get_chat_secret(source)
 
@@ -619,7 +627,9 @@ class AmoManager:
                 except KeyError:
                     raise ValueError(f"Invalid error_reason: {error_reason}")
 
-                if error_code == 905:
+                if error_message:
+                    body["error"] = error_message
+                elif error_code == 905:
                     body["error"] = "unknown error"
             else:
                 raise ValueError("No error_reason provided.")
