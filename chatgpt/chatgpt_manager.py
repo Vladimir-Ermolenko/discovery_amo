@@ -46,3 +46,8 @@ class ChatGPTManager:
         )
         content = response.choices[0].message.content or "{}"
         return json.loads(content)
+
+    async def close(self) -> None:
+        """Release the underlying HTTPX connection pool. One manager is created
+        per user worker, so this has to happen when the worker stops."""
+        await self.client.close()

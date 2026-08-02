@@ -132,9 +132,20 @@ async def vk_amo_get_lead_id(request: Request):
 
     logger.info(f"Received lead_id request for full_name: {full_name_requested}")
 
-    not_processed_ids_dict = await amo_manager.get_deals_by_status_safe(
-        source="vk", status="not processed"
-    )
+    # Unlike the other endpoints this one answers inline instead of scheduling a
+    # background task, so an AMO failure here would otherwise surface only as an
+    # uncaught 500 in journalctl.
+    try:
+        not_processed_ids_dict = await amo_manager.get_deals_by_status_safe(
+            source="vk", status="not processed"
+        )
+    except Exception:
+        logger.error(
+            f"Failed to fetch AMO deals for lead_id request, full_name: {full_name_requested}",
+            exc_info=True,
+        )
+        return JSONResponse({"error": "Internal error"}, status_code=500)
+
     for amo_id, lead_info in not_processed_ids_dict.items():
         if lead_info.get("full_name") == full_name_requested:
             return JSONResponse(

@@ -1,7 +1,5 @@
 from typing import Any
 
-from aiohttp.client_exceptions import ClientResponseError
-
 from api.core.dependencies import (
     AMO_MAX_BOT_BLOCKED_NOTE,
     amo_manager,
@@ -9,11 +7,14 @@ from api.core.dependencies import (
     messanger_manager,
     postgresql_manager,
 )
+from messanger_manager.exceptions import BotBlockedError
 from pg.models import bothunter_leads_table
+from utils.task_logging import log_task_exceptions
 
 SOURCE: str = "max"
 
 
+@log_task_exceptions(logger)
 async def process_webhook_amo_max(payload: dict[str, Any]) -> None:
     amo_chat_id = payload["message"]["conversation"]["id"]
     message_text = payload["message"]["message"]["text"]
@@ -55,48 +56,45 @@ async def process_webhook_amo_max(payload: dict[str, Any]) -> None:
             logger.info(
                 f'Lead: {amo_id} not in "not processed" or "processed by bot" so it wasn\'t moved.'
             )
-    except ClientResponseError as e:
-        if e.status == 403:
-            logger.error(
-                f"Bot blocked by lead with max user id: {user_id}, unable to send message: {e}."
-            )
-            await amo_manager.change_delivery_status(
-                source=SOURCE,
-                message_id=message_id,
-                status="error",
-                error_reason="blocked",
-            )
-            logger.info(
-                f"Changed delivery status to blocked for lead with max user_id: {user_id}."
-            )
-            await amo_manager.create_note(
-                source=SOURCE,
-                entity_type="leads",
-                entity_id=amo_id,
-                note=AMO_MAX_BOT_BLOCKED_NOTE,
-            )
-            logger.info(f"Created blocked note for lead with max user_id: {user_id}.")
-            if not lead["blocked"]:
-                try:
-                    update_resulting_row = await postgresql_manager.update_amo_lead(
-                        condition=bothunter_leads_table.c.chat_id == int(chat_id),
-                        update_values_dict={"blocked": True},
+    except BotBlockedError as e:
+        logger.error(
+            f"Bot blocked by lead with max user id: {user_id}, unable to send message: {e}."
+        )
+        await amo_manager.change_delivery_status(
+            source=SOURCE,
+            message_id=message_id,
+            status="error",
+            error_reason="blocked",
+        )
+        logger.info(
+            f"Changed delivery status to blocked for lead with max user_id: {user_id}."
+        )
+        await amo_manager.create_note(
+            source=SOURCE,
+            entity_type="leads",
+            entity_id=amo_id,
+            note=AMO_MAX_BOT_BLOCKED_NOTE,
+        )
+        logger.info(f"Created blocked note for lead with max user_id: {user_id}.")
+        if not lead["blocked"]:
+            try:
+                update_resulting_row = await postgresql_manager.update_amo_lead(
+                    condition=bothunter_leads_table.c.chat_id == int(chat_id),
+                    update_values_dict={"blocked": True},
+                )
+                if not update_resulting_row:
+                    logger.warning(
+                        f"No lead found for max chat_id={chat_id} and so blocked wasn't set to True"
                     )
-                    if not update_resulting_row:
-                        logger.warning(
-                            f"No lead found for max chat_id={chat_id} and so blocked wasn't set to True"
-                        )
-                    else:
-                        blocked = update_resulting_row.get("blocked")
-                        logger.info(
-                            f"Updated blocked to {blocked} for user with max chat_id={chat_id}"
-                        )
-                except RuntimeError as db_err:
-                    logger.error(
-                        f"Couldn't update blocked value for max chat_id={chat_id} in DB "
-                        f"due to this error: {db_err}."
+                else:
+                    blocked = update_resulting_row.get("blocked")
+                    logger.info(
+                        f"Updated blocked to {blocked} for user with max chat_id={chat_id}"
                     )
-        else:
-            raise
+            except RuntimeError as db_err:
+                logger.error(
+                    f"Couldn't update blocked value for max chat_id={chat_id} in DB "
+                    f"due to this error: {db_err}."
+                )
 
     # we probably need to catch 404 Not Found here in case we don't have amo_id for this user

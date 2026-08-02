@@ -1,16 +1,16 @@
 import asyncio
 import json
+import logging
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from aiogram.exceptions import TelegramForbiddenError
 from aiohttp import ClientTimeout
 from aiohttp.client_exceptions import ClientResponseError
 from sqlalchemy import func
 
 from api.core.dependencies import (
-    AMO_MAX_BOT_BLOCKED_NOTE,
-    AMO_TELEGRAM_BOT_BLOCKED_NOTE,
+    AMO_BOT_BLOCKED_NOTES,
     TELEGRAM_EMPTY_SELECTION_MESSAGE,
     TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE,
     TELEGRAM_ERROR_MESSAGE,
@@ -28,46 +28,82 @@ from api.core.dependencies import (
     telegram_alert_manager,
 )
 from chatgpt.chatgpt_manager import ChatGPTManager
+from messanger_manager.exceptions import BotBlockedError
 from pg.models import bothunter_leads_table
+from utils.task_logging import log_task_exceptions
 
 # ---------- helpers ----------
 
+MAILING_LEAD_MARKER = "лид с рассылки"
 
-async def _handle_bot_blocked(
-    source: str, chat_id, user_id, amo_id, already_blocked: bool
-):
+
+@dataclass(frozen=True)
+class _LeadContext:
+    """Everything the send/blocked helpers need to know about the lead."""
+
+    source: str
+    chat_id: Any
+    user_id: Any
+    amo_id: Any
+    amo_chat_id: str
+    blocked: bool
+
+
+def _match_deal(
+    amo_deal_ids_dict: dict[Any, dict[str, Any]],
+    user_name: str,
+    phone_number: str,
+    user_id: Any,
+) -> tuple[Any, str]:
     """
-    Handle the TelegramForbiddenError path: create an AMO note and mark the
-    lead blocked in DB if it isn't already. Returns nothing; callers are
-    expected to `return` after invoking this.
+    Find the AMO deal this BotHunter lead belongs to, matching on whichever
+    identifier the source provides. Returns (amo_id, deal_name); amo_id is
+    empty when nothing matched.
     """
-    logger.error(f"Bot blocked by lead with user id: {user_id}.")
-    note = (
-        AMO_MAX_BOT_BLOCKED_NOTE if source == "max" else AMO_TELEGRAM_BOT_BLOCKED_NOTE
-    )
+    amo_id: Any = ""
+    deal_name = ""
+    for amo_id_key, lead_info in amo_deal_ids_dict.items():
+        if (
+            lead_info.get("phone") == user_name
+            or lead_info.get("phone") == phone_number
+            or lead_info.get("telegram_user_id") == user_id
+            or lead_info.get("vk_user_id") == user_id
+            or lead_info.get("max_user_id") == user_id
+        ):
+            amo_id = amo_id_key
+            deal_name = lead_info.get("deal_name") or ""
+    return amo_id, deal_name
+
+
+async def _handle_bot_blocked(ctx: _LeadContext) -> None:
+    """
+    Handle the BotBlockedError path: create an AMO note and mark the
+    lead blocked in DB if it isn't already.
+    """
+    logger.error(f"Bot blocked by lead with user id: {ctx.user_id}.")
     await amo_manager.create_note(
-        source=source,
+        source=ctx.source,
         entity_type="leads",
-        entity_id=amo_id,
-        note=note,
+        entity_id=ctx.amo_id,
+        note=AMO_BOT_BLOCKED_NOTES[ctx.source],
     )
-    if already_blocked:
+    if ctx.blocked:
         return
     try:
         update_resulting_row = await postgresql_manager.update_amo_lead(
-            condition=bothunter_leads_table.c.chat_id == int(chat_id),
+            condition=bothunter_leads_table.c.chat_id == int(ctx.chat_id),
             update_values_dict={"blocked": True},
         )
         if not update_resulting_row:
             logger.warning(
-                f"No lead found for chat_id={chat_id} and so blocked wasn't set to True"
+                f"No lead found for chat_id={ctx.chat_id} and so blocked wasn't set to True"
             )
             return
         blocked = update_resulting_row.get("blocked")
-        logger.info(f"Updated blocked to {blocked} for user with chat_id={chat_id}")
+        logger.info(f"Updated blocked to {blocked} for user with chat_id={ctx.chat_id}")
     except RuntimeError as db_err:
         logger.error(
-            f"Couldn't update blocked value for chat_id={chat_id} in DB due to this error: {db_err}."
+            f"Couldn't update blocked value for chat_id={ctx.chat_id} in DB due to this error: {db_err}."
         )
 
 
@@ -89,7 +125,54 @@ async def _mirror_outgoing_to_amo(source: str, amo_chat_id: str, text: str):
     return import_message_response
 
 
+async def _send_and_mirror(
+    ctx: _LeadContext,
+    text: str,
+    description: str,
+    *,
+    mirror: bool = True,
+    log_level: int = logging.INFO,
+) -> bool:
+    """
+    Send `text` to the lead and, unless mirror=False, import it into the AMO chat.
+
+    Returns False when the lead could not be reached – the bot is blocked, or the
+    messenger timed out – and the caller must stop, because every step after a
+    send assumes the message arrived.
+
+    Errors raised by the AMO side are deliberately *not* caught: a 403 from AMO
+    means our integration credentials are wrong, not that the lead blocked us,
+    and treating it as the latter used to leave a bogus "bot blocked" note and
+    flip `blocked` in the DB. They now propagate to the task logger instead.
+    """
+    try:
+        await messanger_manager.send_message(
+            chat_id=ctx.chat_id, text=text, source=ctx.source
+        )
+    except BotBlockedError as e:
+        logger.error(f"Bot blocked by lead, details: {e}")
+        await _handle_bot_blocked(ctx)
+        return False
+    except TimeoutError as e:
+        logger.error(
+            f"Couldn't send {description} to lead with user id: {ctx.user_id} "
+            f"due to TimeoutError. Error: {e}"
+        )
+        return False
+
+    if mirror:
+        import_message_response = await _mirror_outgoing_to_amo(
+            ctx.source, ctx.amo_chat_id, text
+        )
+        logger.log(
+            log_level,
+            f"Imported {description}: {import_message_response}, user id: {ctx.user_id}",
+        )
+    return True
+
+
 # chatgpt_manager is needed only for "new_message" events
+@log_task_exceptions(logger)
 async def process_webhook_bothunter(
     payloads: list[dict[str, Any]], chatgpt_manager: ChatGPTManager | None = None
 ) -> None:
@@ -136,26 +219,10 @@ async def process_webhook_bothunter(
 
     # check whether we got quiz info from bothunter or a message after that
     if len(payloads) == 1 and payload.get("event_type") == "quiz_submitted":
-        if not (
-            user_name in amo_deal_ids
-            or phone_number in amo_deal_ids
-            or user_id in amo_deal_ids
-        ):
-            return
-
-        amo_id = ""
-        deal_name = ""
-        for amo_id_key, lead_info in amo_deal_ids_dict.items():
-            if (
-                lead_info.get("phone") == user_name
-                or lead_info.get("phone") == phone_number
-                or lead_info.get("telegram_user_id") == user_id
-                or lead_info.get("vk_user_id") == user_id
-                or lead_info.get("max_user_id") == user_id
-            ):
-                amo_id = amo_id_key
-                deal_name = lead_info.get("deal_name") or ""
-        if not amo_id or deal_name.lower().find("лид с рассылки") != -1:
+        amo_id, deal_name = _match_deal(
+            amo_deal_ids_dict, user_name, phone_number, user_id
+        )
+        if not amo_id or MAILING_LEAD_MARKER in deal_name.lower():
             return
 
         notes_response = await amo_manager.get_notes(source=source, contact_id=amo_id)
@@ -220,32 +287,15 @@ async def process_webhook_bothunter(
 
         logger.info(f"Message to send: {message}")
 
-        try:
-            await messanger_manager.send_message(
-                chat_id=chat_id, text=message, source=source
-            )
-            import_message_response = await _mirror_outgoing_to_amo(
-                source, amo_chat_id, message
-            )
-            logger.info(
-                f"Imported first confirming outgoing message: {import_message_response}, user id: {user_id}"
-            )
-        except TelegramForbiddenError as e:
-            logger.error(f"TelegramForbiddenError details: {e}")
-            await _handle_bot_blocked(source, chat_id, user_id, amo_id, blocked_from_db)
-        except ClientResponseError as e:
-            if e.status == 403:
-                logger.error(f"ClientResponseError 403 Forbidden details: {e}")
-                await _handle_bot_blocked(
-                    source, chat_id, user_id, amo_id, blocked_from_db
-                )
-            else:
-                raise
-        except TimeoutError as e:
-            logger.error(
-                f"Couldn't send message to lead with user id: {user_id} due to TimeoutError. Error: {e}"
-            )
-            return
+        ctx = _LeadContext(
+            source=source,
+            chat_id=chat_id,
+            user_id=user_id,
+            amo_id=amo_id,
+            amo_chat_id=amo_chat_id,
+            blocked=blocked_from_db,
+        )
+        await _send_and_mirror(ctx, message, "first confirming outgoing message")
 
     # we have more than one payload only if it is batch of new_message events
     else:
@@ -292,27 +342,20 @@ async def process_webhook_bothunter(
                 except Exception as e:
                     logger.error(f"Failed to send alert for flag «{matched_flag}»: {e}")
 
-        if not (
-            user_name in amo_deal_ids
-            or phone_number in amo_deal_ids
-            or user_id in amo_deal_ids
-        ):
+        amo_id, deal_name = _match_deal(
+            amo_deal_ids_dict, user_name, phone_number, user_id
+        )
+        if not amo_id or MAILING_LEAD_MARKER in deal_name.lower():
             return
 
-        amo_id = ""
-        deal_name = ""
-        for amo_id_key, lead_info in amo_deal_ids_dict.items():
-            if (
-                lead_info.get("phone") == user_name
-                or lead_info.get("phone") == phone_number
-                or lead_info.get("telegram_user_id") == user_id
-                or lead_info.get("vk_user_id") == user_id
-                or lead_info.get("max_user_id") == user_id
-            ):
-                amo_id = amo_id_key
-                deal_name = lead_info.get("deal_name") or ""
-        if not amo_id or deal_name.lower().find("лид с рассылки") != -1:
-            return
+        ctx = _LeadContext(
+            source=source,
+            chat_id=chat_id,
+            user_id=user_id,
+            amo_id=amo_id,
+            amo_chat_id=amo_chat_id,
+            blocked=lead["blocked"],
+        )
 
         try:
             not_processed_ids_dict = await amo_manager.get_deals_by_status_safe(
@@ -372,43 +415,18 @@ async def process_webhook_bothunter(
                 logger.info(
                     f"Trying to send limit exceeded message to lead with user id: {user_id}"
                 )
-                try:
-                    await messanger_manager.send_message(
-                        chat_id=chat_id,
-                        text=TELEGRAM_LIMIT_EXCEEDED_MESSAGE,
-                        source=source,
-                    )
-                    import_message_response = await _mirror_outgoing_to_amo(
-                        source, amo_chat_id, TELEGRAM_LIMIT_EXCEEDED_MESSAGE
-                    )
-                    logger.info(
-                        f"Imported outgoing message with limit exceeded: {import_message_response}, user id: {user_id}"
-                    )
+                if not await _send_and_mirror(
+                    ctx,
+                    TELEGRAM_LIMIT_EXCEEDED_MESSAGE,
+                    "outgoing message with limit exceeded",
+                ):
+                    return
 
-                    await amo_manager.move_deal(
-                        source=source, lead_id=amo_id, status_id_to_move=74710254
-                    )
-                    logger.info(f'Moved lead: {amo_id} to "in progress".')
-                    return
-                except TelegramForbiddenError as e:
-                    logger.error(f"TelegramForbiddenError details: {e}")
-                    await _handle_bot_blocked(
-                        source, chat_id, user_id, amo_id, lead["blocked"]
-                    )
-                    return
-                except ClientResponseError as e:
-                    if e.status == 403:
-                        logger.error(f"ClientResponseError 403 Forbidden details: {e}")
-                        await _handle_bot_blocked(
-                            source, chat_id, user_id, amo_id, lead["blocked"]
-                        )
-                        return
-                    raise
-                except TimeoutError as e:
-                    logger.error(
-                        f"Couldn't send message to lead with user id: {user_id} due to TimeoutError. Error: {e}"
-                    )
-                    return
+                await amo_manager.move_deal(
+                    source=source, lead_id=amo_id, status_id_to_move=74710254
+                )
+                logger.info(f'Moved lead: {amo_id} to "in progress".')
+                return
 
         chat_history_response = await amo_manager.get_chat_history(
             source=source, amo_chat_id=amo_chat_id
@@ -493,36 +511,13 @@ async def process_webhook_bothunter(
         except (KeyError, json.decoder.JSONDecodeError) as e:
             logger.error(f"Got an unexpected response or error from OpenAI: {e}")
 
-            try:
-                await messanger_manager.send_message(
-                    chat_id=chat_id, text=TELEGRAM_ERROR_MESSAGE, source=source
-                )
-                import_message_response = await _mirror_outgoing_to_amo(
-                    source, amo_chat_id, TELEGRAM_ERROR_MESSAGE
-                )
-                logger.warning(
-                    f"Imported outgoing error message: {import_message_response}, user id: {user_id}"
-                )
-                return
-            except TelegramForbiddenError as tg_err:
-                logger.error(f"TelegramForbiddenError details: {tg_err}")
-                await _handle_bot_blocked(
-                    source, chat_id, user_id, amo_id, lead["blocked"]
-                )
-                return
-            except ClientResponseError as e:
-                if e.status == 403:
-                    logger.error(f"ClientResponseError 403 Forbidden details: {e}")
-                    await _handle_bot_blocked(
-                        source, chat_id, user_id, amo_id, lead["blocked"]
-                    )
-                    return
-                raise
-            except TimeoutError as te:
-                logger.error(
-                    f"Couldn't send message to lead with user_id: {user_id} due to TimeoutError. Error: {te}"
-                )
-                return
+            await _send_and_mirror(
+                ctx,
+                TELEGRAM_ERROR_MESSAGE,
+                "outgoing error message",
+                log_level=logging.WARNING,
+            )
+            return
 
         answer = cgpt_response["next_message"]
         confirmed = int(cgpt_response["confirmed"])
@@ -532,34 +527,9 @@ async def process_webhook_bothunter(
                     answer = TELEGRAM_PRESELECTION_MESSAGE_1
                 else:
                     answer = TELEGRAM_PRESELECTION_MESSAGE_2
-            try:
-                await messanger_manager.send_message(
-                    chat_id=chat_id, text=answer, source=source
-                )
-                import_message_response = await _mirror_outgoing_to_amo(
-                    source, amo_chat_id, answer
-                )
-                logger.info(
-                    f"Imported outgoing preselection message: {import_message_response}, user id: {user_id}"
-                )
-            except TelegramForbiddenError as e:
-                logger.error(f"TelegramForbiddenError details: {e}")
-                await _handle_bot_blocked(
-                    source, chat_id, user_id, amo_id, lead["blocked"]
-                )
-                return
-            except ClientResponseError as e:
-                if e.status == 403:
-                    logger.error(f"ClientResponseError 403 Forbidden details: {e}")
-                    await _handle_bot_blocked(
-                        source, chat_id, user_id, amo_id, lead["blocked"]
-                    )
-                    return
-                raise
-            except TimeoutError as e:
-                logger.error(
-                    f"Couldn't send message to lead with user_id: {user_id} due to TimeoutError. Error: {e}"
-                )
+            if not await _send_and_mirror(
+                ctx, answer, "outgoing preselection message"
+            ):
                 return
 
             try:
@@ -631,43 +601,19 @@ async def process_webhook_bothunter(
                         message_to_send = TELEGRAM_EMPTY_SELECTION_MESSAGE
                         logger.warning("Got empty selection response")
 
-                    try:
-                        await messanger_manager.send_message(
-                            chat_id=chat_id, text=message_to_send, source=source
-                        )
-                        import_message_response = await _mirror_outgoing_to_amo(
-                            source, amo_chat_id, message_to_send
-                        )
-                        logger.warning(
-                            f"Imported outgoing empty selection message: {import_message_response}, user_id: {user_id}"
-                        )
+                    if not await _send_and_mirror(
+                        ctx,
+                        message_to_send,
+                        "outgoing empty selection message",
+                        log_level=logging.WARNING,
+                    ):
+                        return
 
-                        await amo_manager.move_deal(
-                            source=source, lead_id=amo_id, status_id_to_move=74710254
-                        )
-                        logger.info(f'Moved lead: {amo_id} to "in progress".')
-                        return
-                    except TelegramForbiddenError as e:
-                        logger.error(f"TelegramForbiddenError details: {e}")
-                        await _handle_bot_blocked(
-                            source, chat_id, user_id, amo_id, lead["blocked"]
-                        )
-                        return
-                    except ClientResponseError as e:
-                        if e.status == 403:
-                            logger.error(
-                                f"ClientResponseError 403 Forbidden details: {e}"
-                            )
-                            await _handle_bot_blocked(
-                                source, chat_id, user_id, amo_id, lead["blocked"]
-                            )
-                            return
-                        raise
-                    except TimeoutError as e:
-                        logger.error(
-                            f"Couldn't send message to lead with user_id: {user_id} due to TimeoutError. Error: {e}"
-                        )
-                        return
+                    await amo_manager.move_deal(
+                        source=source, lead_id=amo_id, status_id_to_move=74710254
+                    )
+                    logger.info(f'Moved lead: {amo_id} to "in progress".')
+                    return
 
                 if adults_more_than_n == 1:
                     if adults == 1:
@@ -675,28 +621,11 @@ async def process_webhook_bothunter(
                     else:
                         selection_text += f"\n\nПосчитала подборку для {adults} человек, если нужно для другого количества – пожалуйста, скажите, пересчитаю."
 
-                try:
-                    await messanger_manager.send_message(
-                        chat_id=chat_id, text=selection_text, source=source
-                    )
-                except TelegramForbiddenError as e:
-                    logger.error(f"TelegramForbiddenError details: {e}")
-                    await _handle_bot_blocked(
-                        source, chat_id, user_id, amo_id, lead["blocked"]
-                    )
-                    return
-                except ClientResponseError as e:
-                    if e.status == 403:
-                        logger.error(f"ClientResponseError 403 Forbidden details: {e}")
-                        await _handle_bot_blocked(
-                            source, chat_id, user_id, amo_id, lead["blocked"]
-                        )
-                        return
-                    raise
-                except TimeoutError as e:
-                    logger.error(
-                        f"Couldn't send message to lead with user id due to TimeoutError: {user_id}. Error: {e}"
-                    )
+                # mirrored further down instead: the counter must be bumped
+                # before the message is imported into AMO
+                if not await _send_and_mirror(
+                    ctx, selection_text, "selection", mirror=False
+                ):
                     return
 
                 try:
@@ -747,34 +676,9 @@ async def process_webhook_bothunter(
                     reminder = TELEGRAM_POSTSELECTION_MESSAGE_1
                 else:
                     reminder = TELEGRAM_POSTSELECTION_MESSAGE_2
-                try:
-                    await messanger_manager.send_message(
-                        chat_id=chat_id, text=reminder, source=source
-                    )
-                    import_message_response = await _mirror_outgoing_to_amo(
-                        source, amo_chat_id, reminder
-                    )
-                    logger.info(
-                        f"Imported outgoing message with reminder: {import_message_response}, user_id: {user_id}"
-                    )
-                except TelegramForbiddenError as e:
-                    logger.error(f"TelegramForbiddenError details: {e}")
-                    await _handle_bot_blocked(
-                        source, chat_id, user_id, amo_id, lead["blocked"]
-                    )
-                    return
-                except ClientResponseError as e:
-                    if e.status == 403:
-                        logger.error(f"ClientResponseError 403 Forbidden details: {e}")
-                        await _handle_bot_blocked(
-                            source, chat_id, user_id, amo_id, lead["blocked"]
-                        )
-                        return
-                    raise
-                except TimeoutError as e:
-                    logger.error(
-                        f"Couldn't send message to lead with user_id: {user_id} due to TimeoutError. Error: {e}"
-                    )
+                if not await _send_and_mirror(
+                    ctx, reminder, "outgoing message with reminder"
+                ):
                     return
 
             except (
@@ -801,68 +705,15 @@ async def process_webhook_bothunter(
                         f"Caught RuntimeError: {e}. Most probably got unexpected error status from selection service"
                     )
 
-                try:
-                    await messanger_manager.send_message(
-                        chat_id=chat_id,
-                        text=TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE,
-                        source=source,
-                    )
-                    import_message_response = await _mirror_outgoing_to_amo(
-                        source, amo_chat_id, TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE
-                    )
-                    logger.warning(
-                        f"Imported outgoing error after preselection message: {import_message_response}, user_id: {user_id}"
-                    )
-                except TelegramForbiddenError as tg_err:
-                    logger.error(f"TelegramForbiddenError details: {tg_err}")
-                    await _handle_bot_blocked(
-                        source, chat_id, user_id, amo_id, lead["blocked"]
-                    )
-                    return
-                except ClientResponseError as e:
-                    if e.status == 403:
-                        logger.error(f"ClientResponseError 403 Forbidden details: {e}")
-                        await _handle_bot_blocked(
-                            source, chat_id, user_id, amo_id, lead["blocked"]
-                        )
-                        return
-                    raise
-                except TimeoutError as te:
-                    logger.error(
-                        f"Couldn't send message to lead with user id due to TimeoutError: {user_id}. Error: {te}"
-                    )
-                    return
+                await _send_and_mirror(
+                    ctx,
+                    TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE,
+                    "outgoing error after preselection message",
+                    log_level=logging.WARNING,
+                )
 
         else:
-            try:
-                await messanger_manager.send_message(
-                    chat_id=chat_id, text=answer, source=source
-                )
-                import_message_response = await _mirror_outgoing_to_amo(
-                    source, amo_chat_id, answer
-                )
-                logger.info(
-                    f"Imported outgoing message: {import_message_response}, message text: {answer}, user_id: {user_id}"
-                )
-            except TelegramForbiddenError as e:
-                logger.error(f"TelegramForbiddenError details: {e}")
-                await _handle_bot_blocked(
-                    source, chat_id, user_id, amo_id, lead["blocked"]
-                )
-                return
-            except ClientResponseError as e:
-                if e.status == 403:
-                    logger.error(f"ClientResponseError 403 Forbidden details: {e}")
-                    await _handle_bot_blocked(
-                        source, chat_id, user_id, amo_id, lead["blocked"]
-                    )
-                    return
-                raise
-            except TimeoutError as e:
-                logger.error(
-                    f"Couldn't send message to lead with user_id: {user_id} due to TimeoutError. Error: {e}"
-                )
-                return
+            await _send_and_mirror(ctx, answer, f"outgoing message {answer!r}")
 
 
 if __name__ == "__main__":

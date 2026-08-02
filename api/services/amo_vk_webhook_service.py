@@ -1,25 +1,20 @@
 from typing import Any
 
-from aiogram.exceptions import TelegramForbiddenError
-
 from api.core.dependencies import (
-    AMO_TELEGRAM_BOT_BLOCKED_NOTE,
+    AMO_VK_BOT_BLOCKED_NOTE,
     amo_manager,
     logger,
     messanger_manager,
     postgresql_manager,
 )
+from messanger_manager.exceptions import BotBlockedError
 from pg.models import bothunter_leads_table
+from utils.task_logging import log_task_exceptions
 
 SOURCE: str = "vk"
 
-# TODO: replace TelegramForbiddenError with the VK-specific "user blocked bot"
-# exception raised by messanger_manager.send_message when source="vk".
-# As written, this handler will never fire for VK because aiogram's
-# TelegramForbiddenError is only raised by the Telegram client.
-BotBlockedError = TelegramForbiddenError
 
-
+@log_task_exceptions(logger)
 async def process_webhook_amo_vk(payload: dict[str, Any]) -> None:
     amo_chat_id = payload["message"]["conversation"]["id"]
     message_text = payload["message"]["message"]["text"]
@@ -75,7 +70,7 @@ async def process_webhook_amo_vk(payload: dict[str, Any]) -> None:
             source=SOURCE,
             entity_type="leads",
             entity_id=amo_id,
-            note=AMO_TELEGRAM_BOT_BLOCKED_NOTE,
+            note=AMO_VK_BOT_BLOCKED_NOTE,
         )
         logger.info(f"Created blocked note for lead with vk user_id: {user_id}.")
         if not lead["blocked"]:

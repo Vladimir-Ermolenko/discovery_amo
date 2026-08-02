@@ -3,6 +3,7 @@ from typing import Any
 
 from api.core.dependencies import amo_manager, telegram_alert_manager
 from api.core.dependencies import whatcrm_logger as logger
+from utils.task_logging import log_task_exceptions
 
 _PHONE_RE = re.compile(r"[^\d]")
 
@@ -45,6 +46,7 @@ async def _find_lead_id(source: str, query: str, context: str) -> str | None:
         return None
 
 
+@log_task_exceptions(logger)
 async def process_whatcrm_whatsapp(update: dict[str, Any]) -> None:
     for msg in update.get("messages") or []:
         if msg.get("type") != "chat" or msg.get("fromMe"):
@@ -80,6 +82,7 @@ async def process_whatcrm_whatsapp(update: dict[str, Any]) -> None:
             )
 
 
+@log_task_exceptions(logger)
 async def process_whatcrm_telegram(update: dict[str, Any]) -> None:
     for msg in update.get("messages") or []:
         if msg.get("fromMe") or msg.get("isOutgoing"):

@@ -93,9 +93,14 @@ async def lifespan(application: FastAPI):
     except asyncio.CancelledError:
         pass
 
-    # shutdown: stop all workers
-    for task in user_workers.values():
+    # shutdown: stop all workers. Snapshot the values first — each worker
+    # removes itself from user_workers as it unwinds — and wait for them so
+    # their cleanup (closing the OpenAI client) actually runs.
+    workers = list(user_workers.values())
+    for task in workers:
         task.cancel()
+    if workers:
+        await asyncio.gather(*workers, return_exceptions=True)
 
     await session_manager.close_session()
 
@@ -112,4 +117,11 @@ app.include_router(api_router)
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("main:app", host="0.0.0.0", port=8080)
+    from utils.logging_configurator import LoggingConfigurator
+
+    uvicorn.run(
+        "main:app",
+        host="0.0.0.0",
+        port=8080,
+        log_config=LoggingConfigurator.get_uvicorn_log_config(),
+    )

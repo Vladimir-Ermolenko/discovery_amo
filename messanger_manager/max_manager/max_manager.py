@@ -1,5 +1,7 @@
 import aiohttp
 
+from messanger_manager.exceptions import BotBlockedError, MessengerError
+
 
 class MaxManager:
     """Async manager for sending messages from a Max Messenger bot."""
@@ -29,7 +31,9 @@ class MaxManager:
                 a temporary one is created for this call.
 
         Raises:
-            RuntimeError: If Max API returns an error payload.
+            BotBlockedError: If Max refuses the send with 403 (the user
+                blocked the bot or never started a dialog with it).
+            MessengerError: If Max API returns an error payload.
         """
         url = f"{self.API_URL}/messages"
         headers = {
@@ -45,6 +49,10 @@ class MaxManager:
             async with session.post(
                 url, headers=headers, params=params, json=body
             ) as response:
+                if response.status == 403:
+                    raise BotBlockedError(
+                        f"Max API 403 for user_id={peer_id}: {await response.text()}"
+                    )
                 response.raise_for_status()
                 payload = await response.json()
         finally:
@@ -53,7 +61,7 @@ class MaxManager:
 
         if isinstance(payload, dict) and payload.get("error"):
             err = payload["error"]
-            raise RuntimeError(f"Max API error: {err}")
+            raise MessengerError(f"Max API error: {err}")
 
 
 if __name__ == "__main__":

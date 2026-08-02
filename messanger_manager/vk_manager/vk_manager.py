@@ -1,7 +1,8 @@
 import random
-from typing import Any
 
 import aiohttp
+
+from messanger_manager.exceptions import BotBlockedError, MessengerError
 
 
 class VkManager:
@@ -9,6 +10,13 @@ class VkManager:
 
     API_URL = "https://api.vk.com/method"
     API_VERSION = "5.199"
+
+    # VK error codes that mean "this user cannot be messaged by us":
+    #   7   – permission to perform this action is denied
+    #   15  – access denied
+    #   901 – can't send messages for users without permission
+    #   902 – can't send messages to this user due to their privacy settings
+    BLOCKED_ERROR_CODES = frozenset({7, 15, 901, 902})
 
     def __init__(self, token: str, api_version: str | None = None):
         """
@@ -35,11 +43,9 @@ class VkManager:
             session: Optional external aiohttp session. If not provided,
                 a temporary one is created for this call.
 
-        Returns:
-            The parsed JSON response from VK.
-
         Raises:
-            RuntimeError: If VK returns an error payload.
+            BotBlockedError: If VK reports that we may not message this user.
+            MessengerError: If VK returns any other error payload.
         """
         params = {
             "peer_id": peer_id,
@@ -63,6 +69,8 @@ class VkManager:
 
         if "error" in payload:
             err = payload["error"]
-            raise RuntimeError(
-                f"VK API error {err.get('error_code')}: {err.get('error_msg')}"
-            )
+            error_code = err.get("error_code")
+            message = f"VK API error {error_code}: {err.get('error_msg')}"
+            if error_code in self.BLOCKED_ERROR_CODES:
+                raise BotBlockedError(message)
+            raise MessengerError(message)

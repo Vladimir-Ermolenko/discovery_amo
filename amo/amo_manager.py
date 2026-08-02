@@ -2,19 +2,36 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
 import time
 import uuid
 from datetime import datetime, timezone
 from email.utils import format_datetime
-from typing import Any, Literal, Optional, Union
+from collections.abc import Iterator, Sequence
+from typing import Any, ClassVar, Literal, Optional, Union
 from urllib.parse import urljoin
 
 from aiohttp.client_exceptions import ClientResponseError
 
 from utils.session_manager import SessionManager
 
+logger = logging.getLogger(__name__)
+
 
 class AmoManager:
+    PIPELINE_ID = "9280266"
+    STATUS_IDS: ClassVar[dict[str, str]] = {
+        "not processed": "74461334",
+        "processed by bot": "74461338",
+    }
+    # how many ids to put in a single filter[...][] request
+    CONTACTS_CHUNK_SIZE = 50
+    LINKS_CHUNK_SIZE = 50
+    # amoCRM caps a page at 250 entities
+    MAX_PAGE_LIMIT = 250
+    # guard against looping forever if the API keeps handing out full pages
+    MAX_PAGES = 40
+
     def __init__(
         self,
         base_url: str,
@@ -103,18 +120,67 @@ class AmoManager:
 
     # ---------- REST API (base_url) methods ----------
 
+    async def _get_all_pages(
+        self,
+        source: str,
+        path: str,
+        params: dict[str, Any],
+        embedded_key: str,
+    ) -> list[dict[str, Any]]:
+        """
+        Collect every entity of a paginated amoCRM collection.
+
+        amoCRM serves these endpoints a page at a time and defaults to 50 per
+        page, so a plain request silently returns only the first slice. It
+        answers 204 (SessionManager turns that into None) once there is nothing
+        left, and a short page also means we are done.
+        """
+        collected: list[dict[str, Any]] = []
+        for page in range(1, self.MAX_PAGES + 1):
+            page_params = dict(params)
+            page_params["limit"] = self.MAX_PAGE_LIMIT
+            page_params["page"] = page
+
+            response = await self.session_manager.get(
+                urljoin(self.base_url, path),
+                headers=self._get_headers(source),
+                params=page_params,
+            )
+            if not response:
+                break
+
+            items = ((response.get("_embedded") or {}).get(embedded_key)) or []
+            collected.extend(items)
+
+            if len(items) < self.MAX_PAGE_LIMIT:
+                break
+        else:
+            logger.warning(
+                f"Stopped paging {path} at the {self.MAX_PAGES}-page cap "
+                f"({len(collected)} entities); some may be missing."
+            )
+
+        return collected
+
     async def get_leads(
         self,
         source: str,
         pipeline_id: Optional[str] = None,
         status_id: Optional[str] = None,
+        limit: Optional[int] = None,
+        page: Optional[int] = None,
     ):
+        """Single page of leads. Use get_all_leads to page through all of them."""
         # may add as many params as AMOcrm doc has when needed
-        params = {}
+        params: dict[str, Any] = {}
         if pipeline_id:
             params["filter[statuses][0][pipeline_id]"] = pipeline_id
         if status_id:
             params["filter[statuses][0][status_id]"] = status_id
+        if limit:
+            params["limit"] = limit
+        if page:
+            params["page"] = page
 
         response = await self.session_manager.get(
             urljoin(self.base_url, "leads"),
@@ -123,6 +189,39 @@ class AmoManager:
         )
 
         return response
+
+    async def get_all_leads(
+        self,
+        source: str,
+        pipeline_id: Optional[str] = None,
+        status_id: Optional[str] = None,
+    ) -> list[dict[str, Any]]:
+        """Every lead matching the filter, across all pages."""
+        params: dict[str, Any] = {}
+        if pipeline_id:
+            params["filter[statuses][0][pipeline_id]"] = pipeline_id
+        if status_id:
+            params["filter[statuses][0][status_id]"] = status_id
+
+        return await self._get_all_pages(source, "leads", params, "leads")
+
+    async def get_all_links_by_lead(
+        self, source: str, entity_ids: list[Any]
+    ) -> list[dict[str, Any]]:
+        """
+        Every link belonging to `entity_ids`, across all pages.
+
+        The ids are chunked as well as paged: one deal can own several links,
+        so a single page cannot be assumed to cover a page's worth of deals.
+        """
+        links: list[dict[str, Any]] = []
+        for chunk in self._chunked(entity_ids, self.LINKS_CHUNK_SIZE):
+            links.extend(
+                await self._get_all_pages(
+                    source, "leads/links", {"filter[entity_id][]": chunk}, "links"
+                )
+            )
+        return links
 
     async def get_lead_info(self, source: str, lead_id: int):
         response = await self.session_manager.get(
@@ -153,7 +252,7 @@ class AmoManager:
         return response
 
     async def get_contacts(self, source: str, contact_ids: list[str]):
-        params = {"filter[id][]": contact_ids}
+        params = {"filter[id][]": contact_ids, "limit": self.MAX_PAGE_LIMIT}
         response = await self.session_manager.get(
             urljoin(self.base_url, "contacts"),
             headers=self._get_headers(source),
@@ -162,69 +261,92 @@ class AmoManager:
 
         return response
 
+    @staticmethod
+    def _chunked(items: Sequence[Any], size: int) -> Iterator[list[Any]]:
+        for start in range(0, len(items), size):
+            yield list(items[start : start + size])
+
+    @staticmethod
+    def _apply_contact_fields(deal_info: dict[str, Any], contact: dict[str, Any]) -> None:
+        """Copy the identifiers we match leads on out of an AMO contact."""
+        for custom_field in contact.get("custom_fields_values") or []:
+            values = custom_field.get("values") or []
+            if not values:
+                continue
+            value = values[0].get("value")
+            if value is None:
+                continue
+
+            if custom_field.get("field_code") == "PHONE":
+                deal_info["phone"] = str(value).replace("+", "").replace("@", "")
+            if custom_field.get("field_name") == "tg_id":
+                deal_info["telegram_user_id"] = (
+                    str(value).replace("+", "").replace("@", "")
+                )
+            if custom_field.get("field_name") == "vk_id":
+                deal_info["vk_user_id"] = value
+            if custom_field.get("field_name") == "max_id":
+                deal_info["max_user_id"] = value
+
+        if contact.get("name"):
+            deal_info["full_name"] = contact["name"]
+
     async def get_deals_by_status(self, source: str, status: str):
-        status_id = ""
-        if status == "not processed":
-            status_id = "74461334"
-        elif status == "processed by bot":
-            status_id = "74461338"
+        """
+        Return {deal_id: {deal_name, contact_id, phone, telegram_user_id, ...}}
+        for every deal sitting in `status`.
 
-        deal_ids = {}
-        if status_id:
-            deals = await self.get_leads(source, "9280266", status_id)
+        Contacts are fetched in batches: this used to issue one request per
+        lead-to-contact link, so a status holding N deals cost N+2 requests and
+        was the main source of 429s from AMO.
 
-            if deals:
-                deal_ids = {
-                    deal["id"]: {"deal_name": deal["name"]}
-                    for deal in deals["_embedded"]["leads"]
-                }
+        Leads and links are paged through in full — amoCRM returns only the
+        first 50 of each by default, and a lead that fell off that first page
+        was invisible here, so the bot never answered it.
+        """
+        status_id = self.STATUS_IDS.get(status, "")
+        deal_ids: dict[Any, dict[str, Any]] = {}
+        if not status_id:
+            return deal_ids
 
-                links = await self.get_links_by_lead(source, list(deal_ids.keys()))
-                for link in links.get("_embedded").get("links"):
-                    if link.get("to_entity_type") == "contacts":
-                        amo_id = link.get("entity_id")
-                        contact_id = link.get("to_entity_id")
-                        deal_ids[amo_id]["contact_id"] = contact_id
+        deals = await self.get_all_leads(source, self.PIPELINE_ID, status_id)
+        deal_ids = {deal["id"]: {"deal_name": deal["name"]} for deal in deals}
+        if not deal_ids:
+            return deal_ids
 
-                        contact = await self.get_contacts(source, [contact_id])
-                        contact = contact.get("_embedded").get("contacts")[0]
-                        if contact:
-                            if contact.get("custom_fields_values"):
-                                for custom_fields_value in contact.get(
-                                    "custom_fields_values"
-                                ):
-                                    if custom_fields_value.get("field_code") == "PHONE":
-                                        deal_ids[amo_id]["phone"] = (
-                                            custom_fields_value.get("values")[0]
-                                            .get("value")
-                                            .replace("+", "")
-                                            .replace("@", "")
-                                        )
-                                    if custom_fields_value.get("field_name") == "tg_id":
-                                        deal_ids[amo_id]["telegram_user_id"] = (
-                                            custom_fields_value.get("values")[0]
-                                            .get("value")
-                                            .replace("+", "")
-                                            .replace("@", "")
-                                        )
-                                    if custom_fields_value.get("field_name") == "vk_id":
-                                        deal_ids[amo_id]["vk_user_id"] = (
-                                            custom_fields_value.get("values")[0].get(
-                                                "value"
-                                            )
-                                        )
+        links = await self.get_all_links_by_lead(source, list(deal_ids.keys()))
 
-                                    if (
-                                        custom_fields_value.get("field_name")
-                                        == "max_id"
-                                    ):
-                                        deal_ids[amo_id]["max_user_id"] = (
-                                            custom_fields_value.get("values")[0].get(
-                                                "value"
-                                            )
-                                        )
-                            if contact.get("name"):
-                                deal_ids[amo_id]["full_name"] = contact.get("name")
+        # keep link order so that, when a deal has several contacts, the last
+        # one still wins exactly as it did when each was fetched in turn
+        linked_pairs: list[tuple[Any, Any]] = []
+        for link in links:
+            if link.get("to_entity_type") != "contacts":
+                continue
+            amo_id = link.get("entity_id")
+            contact_id = link.get("to_entity_id")
+            if amo_id not in deal_ids:
+                continue
+            deal_ids[amo_id]["contact_id"] = contact_id
+            linked_pairs.append((amo_id, contact_id))
+
+        if not linked_pairs:
+            return deal_ids
+
+        # dict.fromkeys de-duplicates while preserving order
+        contact_ids = list(dict.fromkeys(contact_id for _, contact_id in linked_pairs))
+
+        contacts_by_id: dict[Any, dict[str, Any]] = {}
+        for chunk in self._chunked(contact_ids, self.CONTACTS_CHUNK_SIZE):
+            response = await self.get_contacts(source, chunk)
+            for contact in ((response or {}).get("_embedded") or {}).get(
+                "contacts"
+            ) or []:
+                contacts_by_id[contact.get("id")] = contact
+
+        for amo_id, contact_id in linked_pairs:
+            contact = contacts_by_id.get(contact_id)
+            if contact:
+                self._apply_contact_fields(deal_ids[amo_id], contact)
 
         return deal_ids
 

@@ -1,6 +1,9 @@
 import random
 from typing import Any
 
+from aiogram.exceptions import TelegramForbiddenError
+
+from messanger_manager.exceptions import BotBlockedError
 from messanger_manager.max_manager.max_manager import MaxManager
 from messanger_manager.telegram_manager.telegram_manager import TelegramManager
 from messanger_manager.vk_manager.vk_manager import VkManager
@@ -18,12 +21,31 @@ class MessangerManager:
         self.max_manager = max_manager
 
     async def send_message(self, chat_id: int, text: str, source: str) -> None:
+        """
+        Send `text` to `chat_id` through the messenger `source` belongs to.
+
+        Raises:
+            BotBlockedError: If the lead cannot be messaged by our bot. Every
+                messenger signals this differently, so it is normalised here
+                and callers only ever have to handle this one exception.
+            MessengerError: For any other messenger-side send failure.
+            ValueError: If `source` is not a known messenger.
+        """
         if source == "tg":
-            await self.telegram_manger.bot.send_message(chat_id=chat_id, text=text)
+            try:
+                await self.telegram_manger.bot.send_message(chat_id=chat_id, text=text)
+            except TelegramForbiddenError as e:
+                raise BotBlockedError(
+                    f"Telegram forbidden for chat_id={chat_id}: {e}"
+                ) from e
         elif source == "vk":
             await self.vk_manager.send_message(peer_id=chat_id, text=text)
         elif source == "max":
             await self.max_manager.send_message(peer_id=chat_id, text=text)
+        else:
+            raise ValueError(
+                f"Unknown source: {source!r}. Expected 'tg', 'vk', or 'max'."
+            )
 
     @staticmethod
     def construct_greeting_message(params: dict[str, Any]) -> str:

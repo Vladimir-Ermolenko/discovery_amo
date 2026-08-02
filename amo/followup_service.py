@@ -1,12 +1,8 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from aiogram.exceptions import TelegramForbiddenError
-from aiohttp.client_exceptions import ClientResponseError
-
 from api.core.dependencies import (
-    AMO_MAX_BOT_BLOCKED_NOTE,
-    AMO_TELEGRAM_BOT_BLOCKED_NOTE,
+    AMO_BOT_BLOCKED_NOTES,
     TELEGRAM_PING_1_MESSAGE,
     TELEGRAM_PRICE_FOLLOWUP_MESSAGE,
     amo_manager,
@@ -14,6 +10,7 @@ from api.core.dependencies import (
     messanger_manager,
     postgresql_manager,
 )
+from messanger_manager.exceptions import BotBlockedError
 from pg.models import bothunter_leads_table
 
 FOLLOWUP_DELAY = timedelta(hours=3)
@@ -147,18 +144,15 @@ async def process_followups() -> None:
                         text=TELEGRAM_PRICE_FOLLOWUP_MESSAGE,
                         source=source,
                     )
-                except (TelegramForbiddenError, ClientResponseError) as e:
-                    if isinstance(e, ClientResponseError) and e.status != 403:
-                        raise
+                except BotBlockedError as e:
                     logger.error(
-                        f"Bot blocked by lead with telegram user id: {user_id}, unable to send message: {e}."
+                        f"Bot blocked by lead with user id: {user_id}, unable to send message: {e}."
                     )
-                    note = AMO_MAX_BOT_BLOCKED_NOTE if source == "max" else AMO_TELEGRAM_BOT_BLOCKED_NOTE
                     await amo_manager.create_note(
                         source=source,
                         entity_type="leads",
                         entity_id=amo_id,
-                        note=note,
+                        note=AMO_BOT_BLOCKED_NOTES[source],
                     )
                     if not lead["blocked"]:
                         try:
@@ -233,18 +227,15 @@ async def process_followups() -> None:
                         text=TELEGRAM_PING_1_MESSAGE,
                         source=source,
                     )
-                except (TelegramForbiddenError, ClientResponseError) as e:
-                    if isinstance(e, ClientResponseError) and e.status != 403:
-                        raise
+                except BotBlockedError as e:
                     logger.error(
-                        f"Bot blocked by lead with telegram user id: {user_id}, unable to send ping-1: {e}."
+                        f"Bot blocked by lead with user id: {user_id}, unable to send ping-1: {e}."
                     )
-                    note = AMO_MAX_BOT_BLOCKED_NOTE if source == "max" else AMO_TELEGRAM_BOT_BLOCKED_NOTE
                     await amo_manager.create_note(
                         source=source,
                         entity_type="leads",
                         entity_id=amo_id,
-                        note=note,
+                        note=AMO_BOT_BLOCKED_NOTES[source],
                     )
                     if not lead["blocked"]:
                         try:

@@ -27,6 +27,11 @@ whatcrm_logger = LoggingConfigurator.get_named_logger(
     name="whatcrm", log_rel_path=config["LOG_REL_PATH"], log_file_name="whatcrm_info.log"
 )
 logging.getLogger("apscheduler").setLevel(logging.WARNING)
+# httpx logs "HTTP Request: POST https://api.openai.com/... 200 OK" at INFO for
+# every request the openai SDK makes, i.e. once per lead message that reaches
+# the model. The openai logger itself stays at INFO – it only speaks up on
+# retries, which is worth keeping.
+logging.getLogger("httpx").setLevel(logging.WARNING)
 
 session_manager = SessionManager()
 
@@ -112,4 +117,13 @@ TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE = config[
 ]
 
 AMO_TELEGRAM_BOT_BLOCKED_NOTE = config["AMO_TELEGRAM_BOT_BLOCKED_NOTE"]
+AMO_VK_BOT_BLOCKED_NOTE = config["AMO_VK_BOT_BLOCKED_NOTE"]
 AMO_MAX_BOT_BLOCKED_NOTE = config["AMO_MAX_BOT_BLOCKED_NOTE"]
+
+# note left on the AMO lead when a messenger tells us we can no longer write to
+# them — the wording names the channel, so it has to follow the lead's source
+AMO_BOT_BLOCKED_NOTES = {
+    "tg": AMO_TELEGRAM_BOT_BLOCKED_NOTE,
+    "vk": AMO_VK_BOT_BLOCKED_NOTE,
+    "max": AMO_MAX_BOT_BLOCKED_NOTE,
+}
