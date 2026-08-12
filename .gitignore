@@ -1,6 +1,6 @@
 .idea
 venv
-api/core/config.yaml
+api/core/config*
 test*
 logs
 example*
