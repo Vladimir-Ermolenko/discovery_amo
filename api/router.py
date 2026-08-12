@@ -1,4 +1,5 @@
 from json import JSONDecodeError
+from urllib.parse import parse_qsl
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -216,14 +217,13 @@ async def whatcrm_whatsapp_webhook(request: Request, background_tasks: Backgroun
 
 
 # endpoint to get digital pipeline webhooks from AMO
-# the docs show JSON, but AMO may send it form-encoded, so log the body as it
-# arrived along with the content type
+# AMO sends these form-encoded, not as the JSON the docs show, so the brackets
+# arrive percent-escaped (leads%5Bstatus%5D%5B0%5D%5Bid%5D) — parse_qsl decodes
+# them. Falls back to the raw text if the body ever stops being form-encoded.
 @router.post("/amo_events")
 async def amo_events_webhook(request: Request):
-    body = await request.body()
+    body = (await request.body()).decode("utf-8", errors="replace")
     logger.info(
-        f"Received AMO digital pipeline webhook "
-        f"({request.headers.get('content-type')}): "
-        f"{body.decode('utf-8', errors='replace')}"
+        f"Received AMO digital pipeline webhook: {dict(parse_qsl(body)) or body}"
     )
     return PlainTextResponse("ok", status_code=200)
