@@ -42,6 +42,20 @@ STATUS_IN_PROGRESS = 74710254
 # the only statuses the bot is allowed to talk to a lead in
 ELIGIBLE_STATUS_IDS = (STATUS_NOT_PROCESSED, STATUS_PROCESSED_BY_BOT)
 
+# Phrases that announce a selection is on its way. A selection is only ever
+# built under `if confirmed`, so one of these arriving with confirmed=0 is a
+# promise nothing in this function will keep.
+SELECTION_PROMISE_MARKERS = (
+    "следующим сообщением",
+    "ищу. ниже отправлю",
+    "вот подборка туров",
+)
+
+
+def _promises_selection(text: str) -> bool:
+    lowered = (text or "").lower()
+    return any(marker in lowered for marker in SELECTION_PROMISE_MARKERS)
+
 
 @dataclass(frozen=True)
 class _LeadContext:
@@ -508,13 +522,18 @@ async def process_webhook_bothunter(
                             != -1
                         )
                     ):
-                        message_text = "Вот подборка туров по вашему запросу..."
+                        # same reason as the placeholder below: a sentence the
+                        # lead could plausibly receive is one the model copies
+                        message_text = "[отправлена подборка туров]"
                         confirmed = 0
                     elif (
                         message_text.lower().find("следующим сообщением") != -1
                         or message_text.lower().find("ищу. ниже отправлю") != -1
                     ):
-                        message_text = "Следующим сообщением отправлю вам предварительную подборку..."
+                        # deliberately not a sendable sentence: the model copies
+                        # whole assistant messages out of this history, and a
+                        # ready-made promise here comes back as a reply
+                        message_text = "[обещание прислать подборку следующим сообщением]"
                         confirmed = 1
                     elif (
                         message_text.lower().find("буду ждать от вас обратной связи")
@@ -788,6 +807,18 @@ async def process_webhook_bothunter(
                 )
 
         else:
+            # Only the confirmed branch above builds and sends a selection, so
+            # a reply promising one here would leave the lead waiting for a
+            # message that never comes. The model copies these sentences out of
+            # the prompt and the rebuilt history, where they always sit next to
+            # confirmed=1, so it does pair them with the wrong flag.
+            if _promises_selection(answer):
+                logger.warning(
+                    f"Model promised a selection with confirmed=0, so none would follow — "
+                    f"not sending it to lead {amo_id}, user_id: {user_id}: {answer!r}"
+                )
+                return
+
             await _send_and_mirror(ctx, answer, f"outgoing message {answer!r}")
 
 
