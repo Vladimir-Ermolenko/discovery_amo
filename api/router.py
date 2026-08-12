@@ -213,3 +213,17 @@ async def whatcrm_whatsapp_webhook(request: Request, background_tasks: Backgroun
     whatcrm_logger.info(f"Received WhatCRM WhatsApp webhook: {update}")
     background_tasks.add_task(process_whatcrm_whatsapp, update)
     return PlainTextResponse("ok", status_code=200)
+
+
+# endpoint to get digital pipeline webhooks from AMO
+# the docs show JSON, but AMO may send it form-encoded, so log the body as it
+# arrived along with the content type
+@router.post("/amo_events")
+async def amo_events_webhook(request: Request):
+    body = await request.body()
+    logger.info(
+        f"Received AMO digital pipeline webhook "
+        f"({request.headers.get('content-type')}): "
+        f"{body.decode('utf-8', errors='replace')}"
+    )
+    return PlainTextResponse("ok", status_code=200)
