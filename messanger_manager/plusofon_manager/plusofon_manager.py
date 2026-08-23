@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any, Optional
 
 import aiohttp
@@ -9,6 +10,10 @@ class PlusofonManager:
     BASE_URL = "https://restapi.plusofon.ru"
     # the same for every account, per the examples in the Plusofon API docs
     CLIENT_ID = "10553"
+    # without these aiohttp waits on its 5-minute default while the OS retries
+    # SYNs, so an unreachable host blocks the task for a minute or more before
+    # anything is logged
+    TIMEOUT = aiohttp.ClientTimeout(total=30, connect=10)
 
     def __init__(self, token: str, number_id: int | str):
         """
@@ -56,17 +61,24 @@ class PlusofonManager:
             "count_pdu": True,
         }
 
+        url = f"{self.BASE_URL}/api/v1/sms"
         owns_session = session is None
         session = session or aiohttp.ClientSession()
         try:
             async with session.post(
-                f"{self.BASE_URL}/api/v1/sms", headers=self._headers, json=payload
+                url, headers=self._headers, json=payload, timeout=self.TIMEOUT
             ) as response:
                 status = response.status
                 try:
                     body: Any = await response.json()
                 except Exception:
                     body = {"raw_response": await response.text()}
+        except (aiohttp.ClientError, asyncio.TimeoutError) as e:
+            # never reached the API, so this says nothing about the request
+            # itself — it is DNS, routing, a firewall or an IP allowlist
+            raise RuntimeError(
+                f"Could not reach Plusofon at {url}: {type(e).__name__}: {e}"
+            ) from e
         finally:
             if owns_session:
                 await session.close()
