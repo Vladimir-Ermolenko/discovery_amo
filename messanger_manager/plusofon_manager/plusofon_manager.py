@@ -15,15 +15,25 @@ class PlusofonManager:
     # anything is logged
     TIMEOUT = aiohttp.ClientTimeout(total=30, connect=10)
 
-    def __init__(self, token: str, number_id: int | str):
+    def __init__(
+        self,
+        token: str,
+        number_id: int | str,
+        base_url: Optional[str] = None,
+    ):
         """
         Args:
             token: API token from ЛК → Разработчикам → Доступ к API.
             number_id: id of the sender number (not the number itself). Accepts
                 a string because ConfigReader is typed as returning them.
+            base_url: host to send to, defaulting to the API itself. Plusofon
+                drops traffic from our server, so this can point at a relay
+                that forwards /api/v1/... on unchanged — the same arrangement
+                the Telegram bots use via WORKER_URL.
         """
         self._token = token
         self._number_id = int(number_id)
+        self._base_url = (base_url or self.BASE_URL).rstrip("/")
 
     @property
     def _headers(self) -> dict[str, str]:
@@ -61,7 +71,7 @@ class PlusofonManager:
             "count_pdu": True,
         }
 
-        url = f"{self.BASE_URL}/api/v1/sms"
+        url = f"{self._base_url}/api/v1/sms"
         owns_session = session is None
         session = session or aiohttp.ClientSession()
         try:
