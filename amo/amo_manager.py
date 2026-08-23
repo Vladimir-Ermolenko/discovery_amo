@@ -291,6 +291,36 @@ class AmoManager:
         if contact.get("name"):
             deal_info["full_name"] = contact["name"]
 
+    async def get_lead_contact_info(
+        self, source: str, lead_id: int | str
+    ) -> dict[str, Any]:
+        """
+        Phone, name and identifiers of the contact attached to `lead_id`.
+
+        Returns {} when the lead has no linked contact, or the contact could
+        not be read. Keys match the ones get_deals_by_status produces.
+        """
+        links = await self.get_all_links_by_lead(source, [str(lead_id)])
+        contact_id = next(
+            (
+                link.get("to_entity_id")
+                for link in links
+                if link.get("to_entity_type") == "contacts"
+            ),
+            None,
+        )
+        if not contact_id:
+            return {}
+
+        response = await self.get_contacts(source, [contact_id])
+        contacts = ((response or {}).get("_embedded") or {}).get("contacts") or []
+        if not contacts:
+            return {}
+
+        info: dict[str, Any] = {"contact_id": contact_id}
+        self._apply_contact_fields(info, contacts[0])
+        return info
+
     async def get_deals_by_status(self, source: str, status: str):
         """
         Return {deal_id: {deal_name, contact_id, phone, telegram_user_id, ...}}

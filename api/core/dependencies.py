@@ -8,6 +8,7 @@ from amo.amo_manager import AmoManager
 from chatgpt.chatgpt_manager import ChatGPTManager
 from messanger_manager.max_manager.max_manager import MaxManager
 from messanger_manager.messanger_manager import MessangerManager
+from messanger_manager.plusofon_manager.plusofon_manager import PlusofonManager
 from messanger_manager.telegram_alert_manager.telegram_alert_manager import (
     TelegramAlertManager,
 )
@@ -24,7 +25,9 @@ logger = LoggingConfigurator.get_logger(
     log_rel_path=config["LOG_REL_PATH"], log_file_name="info.log"
 )
 whatcrm_logger = LoggingConfigurator.get_named_logger(
-    name="whatcrm", log_rel_path=config["LOG_REL_PATH"], log_file_name="whatcrm_info.log"
+    name="whatcrm",
+    log_rel_path=config["LOG_REL_PATH"],
+    log_file_name="whatcrm_info.log",
 )
 logging.getLogger("apscheduler").setLevel(logging.WARNING)
 # httpx logs "HTTP Request: POST https://api.openai.com/... 200 OK" at INFO for
@@ -78,6 +81,11 @@ messanger_manager = MessangerManager(
     max_manager=max_manager,
 )
 
+plusofon_manager = PlusofonManager(
+    token=config["PLUSOFON_API_TOKEN"],
+    number_id=config["PLUSOFON_NUMBER_ID"],
+)
+
 postgresql_manager = PostgresqlManager(config["DATABASE_URL"])
 
 channel_comments_bot = Bot(
@@ -115,6 +123,8 @@ TELEGRAM_INVALID_DEPARTURE_MESSAGE = config["TELEGRAM_INVALID_DEPARTURE_MESSAGE"
 TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE = config[
     "TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE"
 ]
+
+SMS_TEXT_ON_NOT_ANSWERING = config["SMS_TEXT_ON_NOT_ANSWERING"]
 
 AMO_TELEGRAM_BOT_BLOCKED_NOTE = config["AMO_TELEGRAM_BOT_BLOCKED_NOTE"]
 AMO_VK_BOT_BLOCKED_NOTE = config["AMO_VK_BOT_BLOCKED_NOTE"]

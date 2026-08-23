@@ -5,6 +5,7 @@ from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 
 from api.core.dependencies import amo_manager, config, logger, whatcrm_logger
+from api.services.amo_events_service import process_amo_status_events
 from api.services.amo_max_webhook_service import process_webhook_amo_max
 from api.services.amo_tg_webhook_service import process_webhook_amo_tg
 from api.services.amo_vk_webhook_service import process_webhook_amo_vk
@@ -221,9 +222,13 @@ async def whatcrm_whatsapp_webhook(request: Request, background_tasks: Backgroun
 # arrive percent-escaped (leads%5Bstatus%5D%5B0%5D%5Bid%5D) — parse_qsl decodes
 # them. Falls back to the raw text if the body ever stops being form-encoded.
 @router.post("/amo_events")
-async def amo_events_webhook(request: Request):
-    body = (await request.body()).decode("utf-8", errors="replace")
+async def amo_events_webhook(request: Request, background_tasks: BackgroundTasks):
+    raw_body = await request.body()
+    body = raw_body.decode("utf-8", errors="replace")
     logger.info(
         f"Received AMO digital pipeline webhook: {dict(parse_qsl(body)) or body}"
     )
+    # answer before doing any work: AMO retries a non-2xx four times an hour and
+    # suspends retries for an address returning too many of them
+    background_tasks.add_task(process_amo_status_events, raw_body)
     return PlainTextResponse("ok", status_code=200)

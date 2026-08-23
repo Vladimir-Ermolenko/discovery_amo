@@ -1,0 +1,83 @@
+from typing import Any, Optional
+
+import aiohttp
+
+
+class PlusofonManager:
+    """Async manager for sending SMS through the Plusofon REST API."""
+
+    BASE_URL = "https://restapi.plusofon.ru"
+    # the same for every account, per the examples in the Plusofon API docs
+    CLIENT_ID = "10553"
+
+    def __init__(self, token: str, number_id: int | str):
+        """
+        Args:
+            token: API token from ЛК → Разработчикам → Доступ к API.
+            number_id: id of the sender number (not the number itself). Accepts
+                a string because ConfigReader is typed as returning them.
+        """
+        self._token = token
+        self._number_id = int(number_id)
+
+    @property
+    def _headers(self) -> dict[str, str]:
+        return {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Client": self.CLIENT_ID,
+            "Authorization": f"Bearer {self._token}",
+        }
+
+    async def send_sms(
+        self,
+        to: str,
+        text: str,
+        session: Optional[aiohttp.ClientSession] = None,
+    ) -> dict[str, Any]:
+        """
+        Send one SMS and return the parsed response.
+
+        The body is read whatever the status code, because Plusofon puts the
+        reason there and uses the codes with its own meanings: 400 is a bad
+        parameter (reason in "message"), 404 an unknown entity (in "error"),
+        and 500 means "нет доступа" rather than a server fault. Raising without
+        reading it would throw away the only explanation we get.
+
+        Raises:
+            RuntimeError: If the send failed, with whichever field carried the
+                reason.
+        """
+        payload: dict[str, Any] = {
+            "text": text,
+            "number_id": self._number_id,
+            "to": to,
+            # ask for the segment count so the log shows what each message cost
+            "count_pdu": True,
+        }
+
+        owns_session = session is None
+        session = session or aiohttp.ClientSession()
+        try:
+            async with session.post(
+                f"{self.BASE_URL}/api/v1/sms", headers=self._headers, json=payload
+            ) as response:
+                status = response.status
+                try:
+                    body: Any = await response.json()
+                except Exception:
+                    body = {"raw_response": await response.text()}
+        finally:
+            if owns_session:
+                await session.close()
+
+        succeeded = isinstance(body, dict) and body.get("success", True)
+        if status >= 400 or not succeeded:
+            reason = (
+                (body.get("error") or body.get("message") or body)
+                if isinstance(body, dict)
+                else body
+            )
+            raise RuntimeError(f"Plusofon SMS to {to} failed (HTTP {status}): {reason}")
+
+        return body
