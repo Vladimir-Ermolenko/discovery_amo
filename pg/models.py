@@ -88,5 +88,11 @@ bothunter_leads_table = Table(
     Column("blocked", Boolean, nullable=False),
     Column("source", Text, nullable=False),
     Column("ping_1_sent", Boolean, nullable=False),
+    # A selection that has been built but not yet sent, because we are waiting
+    # for the lead to give us a phone number. Non-null means "awaiting a phone" —
+    # there is no separate flag to drift out of sync with it. The timestamp is
+    # its own, not selection_last_timestamp, which counts delivered selections.
+    Column("pending_selection", Text, nullable=True),
+    Column("pending_selection_at", TIMESTAMP(timezone=True), nullable=True),
     schema="amo"
 )

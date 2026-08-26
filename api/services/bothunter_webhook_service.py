@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -20,6 +21,7 @@ from api.core.dependencies import (
     TELEGRAM_POSTSELECTION_MESSAGE_2,
     TELEGRAM_PRESELECTION_MESSAGE_1,
     TELEGRAM_PRESELECTION_MESSAGE_2,
+    TELEGRAM_SELECTION_READY_MESSAGE,
     amo_manager,
     logger,
     messanger_manager,
@@ -55,6 +57,33 @@ SELECTION_PROMISE_MARKERS = (
 def _promises_selection(text: str) -> bool:
     lowered = (text or "").lower()
     return any(marker in lowered for marker in SELECTION_PROMISE_MARKERS)
+
+
+# A selection is held for this long while we wait for a phone number. After
+# that the prices are stale and it is cheaper to build a fresh one than to send
+# something out of date.
+PENDING_SELECTION_TTL = timedelta(hours=24)
+
+# +7 999 123-45-67 / 8(999)1234567 / 9991234567 — an optional 7/8 country digit
+# then ten more, with any of the usual separators between the groups. Anchored
+# on the group boundaries so prices ("120000") and dates ("10.08.2026") cannot
+# match.
+_PHONE_RE = re.compile(
+    r"(?<!\d)(?:\+?[78][\s\-.]*)?\(?(\d{3})\)?[\s\-.]*(\d{3})[\s\-.]*(\d{2})[\s\-.]*(\d{2})(?!\d)"
+)
+
+
+def find_phone(text: str) -> str | None:
+    """
+    The first Russian phone number in `text`, normalised to 7XXXXXXXXXX.
+
+    Returns None when there is nothing phone-shaped, which is the signal to ask
+    the lead again.
+    """
+    match = _PHONE_RE.search(text or "")
+    if not match:
+        return None
+    return "7" + "".join(match.groups())
 
 
 @dataclass(frozen=True)
@@ -224,6 +253,187 @@ async def _send_and_mirror(
             f"Imported {description}: {import_message_response}, user id: {ctx.user_id}",
         )
     return True
+
+
+# outcomes of looking at a reply while a built selection is being held back
+PENDING_DELIVERED = "delivered"
+PENDING_EXPIRED = "expired"
+PENDING_AWAITING = "awaiting"
+
+
+async def _deliver_selection(
+    ctx: _LeadContext,
+    selection_text: str,
+    current_status_id: int | None,
+    selections_num: int,
+) -> bool:
+    """
+    Send a built selection and everything that follows it: count it, mirror it
+    into AMO, move the deal, then the post-selection menu.
+
+    Returns False if the lead could not be reached, so callers hold on to the
+    selection instead of dropping it.
+    """
+    if not _may_still_message(ctx, current_status_id, "selection"):
+        return False
+
+    # mirrored further down instead: the counter must be bumped before the
+    # message is imported into AMO
+    if not await _send_and_mirror(ctx, selection_text, "selection", mirror=False):
+        return False
+
+    try:
+        update_resulting_row = await postgresql_manager.update_amo_lead(
+            condition=bothunter_leads_table.c.chat_id == int(ctx.chat_id),
+            update_values_dict={
+                "selections_num": bothunter_leads_table.c.selections_num + 1,
+                "selection_last_timestamp": func.now(),
+            },
+        )
+        if update_resulting_row:
+            selections_num = update_resulting_row.get("selections_num")
+            last_ts = update_resulting_row.get("selection_last_timestamp")
+            logger.info(
+                f"Updated selections num to {selections_num}, last timestamp to {last_ts} "
+                f"for user with chat_id: {ctx.chat_id}"
+            )
+        else:
+            logger.warning(
+                f"No lead row matched when incrementing selection counters for chat_id: {ctx.chat_id}"
+            )
+    except RuntimeError as e:
+        logger.error(
+            f"Couldn't update selection num and timestamp: {ctx.chat_id} in DB due to this error: {e}."
+        )
+
+    import_message_response = await _mirror_outgoing_to_amo(
+        ctx.source, ctx.amo_chat_id, selection_text
+    )
+    logger.info(
+        f"Imported outgoing message with selection: {import_message_response}, user_id: {ctx.user_id}"
+    )
+
+    # decided from the freshly read status, not from the dicts fetched before
+    # the selection was built: moving a lead a manager has just picked up back
+    # to "processed by bot" would take it out of their hands
+    if current_status_id == STATUS_NOT_PROCESSED:
+        await amo_manager.move_deal(
+            source=ctx.source,
+            lead_id=ctx.amo_id,
+            status_id_to_move=STATUS_PROCESSED_BY_BOT,
+        )
+        logger.info(f"Moved lead: {ctx.amo_id} to processed by bot")
+    elif current_status_id == STATUS_PROCESSED_BY_BOT:
+        logger.info(f"Lead: {ctx.amo_id} already in processed by bot")
+    elif current_status_id is None:
+        logger.warning(
+            f"Couldn't read the status of lead: {ctx.amo_id}, leaving it where it is"
+        )
+    else:
+        logger.info(
+            f"Lead: {ctx.amo_id} is in status {current_status_id}, not moving it"
+        )
+
+    await asyncio.sleep(10)
+    reminder = (
+        TELEGRAM_POSTSELECTION_MESSAGE_1
+        if selections_num == 1  # first reminder goes out after the first selection
+        else TELEGRAM_POSTSELECTION_MESSAGE_2
+    )
+    await _send_and_mirror(ctx, reminder, "outgoing message with reminder")
+    return True
+
+
+async def _lead_has_phone(ctx: _LeadContext) -> bool:
+    """True when the AMO contact already carries a phone, so there is no need
+    to ask for one. An AMO hiccup is reported as 'no phone': asking a lead we
+    already have a number for is a smaller cost than withholding the selection."""
+    try:
+        contact = await amo_manager.get_lead_contact_info(ctx.source, ctx.amo_id)
+    except Exception as e:
+        logger.warning(f"Couldn't read the contact of lead {ctx.amo_id}: {e}")
+        return False
+    return bool((contact or {}).get("phone"))
+
+
+async def _store_pending_selection(ctx: _LeadContext, selection_text: str) -> bool:
+    try:
+        await postgresql_manager.update_amo_lead(
+            condition=bothunter_leads_table.c.chat_id == int(ctx.chat_id),
+            update_values_dict={
+                "pending_selection": selection_text,
+                "pending_selection_at": func.now(),
+            },
+        )
+        return True
+    except RuntimeError as e:
+        logger.error(f"Couldn't hold the selection for chat_id={ctx.chat_id}: {e}.")
+        return False
+
+
+async def _clear_pending_selection(ctx: _LeadContext) -> None:
+    try:
+        await postgresql_manager.update_amo_lead(
+            condition=bothunter_leads_table.c.chat_id == int(ctx.chat_id),
+            update_values_dict={
+                "pending_selection": None,
+                "pending_selection_at": None,
+            },
+        )
+    except RuntimeError as e:
+        logger.error(
+            f"Couldn't clear the held selection for chat_id={ctx.chat_id}: {e}."
+        )
+
+
+async def _resolve_pending_selection(
+    ctx: _LeadContext, lead: Any, payloads: list[dict[str, Any]]
+) -> str:
+    """Decide what a reply means while a selection is being held back."""
+    pending_at = lead["pending_selection_at"]
+    if (
+        pending_at is not None
+        and datetime.now(timezone.utc) - pending_at > PENDING_SELECTION_TTL
+    ):
+        logger.info(
+            f"Selection held for lead {ctx.amo_id} is older than "
+            f"{PENDING_SELECTION_TTL}, discarding it so a fresh one is built"
+        )
+        await _clear_pending_selection(ctx)
+        return PENDING_EXPIRED
+
+    phone = next(
+        (phone for phone in (find_phone(p.get("text") or "") for p in payloads) if phone),
+        None,
+    )
+    if not phone:
+        logger.info(f"No phone number in the reply from lead {ctx.amo_id}, asking again")
+        return PENDING_AWAITING
+
+    logger.info(f"Lead {ctx.amo_id} gave phone {phone}, delivering the held selection")
+    contact_id = lead["contact_id"]
+    if contact_id:
+        try:
+            await amo_manager.set_contact_phone(
+                source=ctx.source, contact_id=contact_id, phone=phone
+            )
+            logger.info(f"Wrote phone {phone} to contact {contact_id}")
+        except Exception as e:
+            # the lead still gets the selection; the number is only lost to the CRM
+            logger.error(f"Couldn't write phone to contact {contact_id}: {e}")
+
+    delivered = await _deliver_selection(
+        ctx,
+        lead["pending_selection"],
+        await _current_status_id(ctx),
+        int(lead["selections_num"]),
+    )
+    if delivered:
+        await _clear_pending_selection(ctx)
+        return PENDING_DELIVERED
+
+    # keep it held so it can go out on the next attempt
+    return PENDING_AWAITING
 
 
 # chatgpt_manager is needed only for "new_message" events
@@ -432,6 +642,17 @@ async def process_webhook_bothunter(
             )
             return
 
+        # A selection may already be built and waiting on a phone number. This
+        # runs before the 3-per-24h check on purpose: that selection was built
+        # while the lead was still under the limit, so it is owed to them.
+        pending_state = None
+        if lead["pending_selection"]:
+            pending_state = await _resolve_pending_selection(ctx, lead, payloads)
+            if pending_state == PENDING_DELIVERED:
+                return
+            # otherwise fall through to the model: it either asks for the number
+            # again, or the held selection expired and a fresh one can be built
+
         if (
             selection_last_timestamp is not None
             and datetime.now(timezone.utc) - timedelta(hours=24)
@@ -581,6 +802,16 @@ async def process_webhook_bothunter(
 
         answer = cgpt_response["next_message"]
         confirmed = int(cgpt_response["confirmed"])
+
+        if confirmed and pending_state == PENDING_AWAITING:
+            # a selection is already built and waiting on a phone number —
+            # building another one would leave two of them held
+            logger.info(
+                f"Lead {amo_id} still owes us a phone number, not building another "
+                f"selection despite confirmed=1"
+            )
+            confirmed = 0
+
         if confirmed:
             if answer.lower().find("следующим сообщением") != -1:
                 if selections_num == 0:
@@ -694,78 +925,43 @@ async def process_webhook_bothunter(
                     else:
                         selection_text += f"\n\nПосчитала подборку для {adults} человек, если нужно для другого количества – пожалуйста, скажите, пересчитаю."
 
-                if not _may_still_message(ctx, current_status_id, "selection"):
-                    return
-
-                # mirrored further down instead: the counter must be bumped
-                # before the message is imported into AMO
-                if not await _send_and_mirror(
-                    ctx, selection_text, "selection", mirror=False
+                # The selection is only handed over once we have a phone number.
+                # Leads whose contact already carries one are sent it straight
+                # away, as before. Falling back to direct delivery when the
+                # hotels or the template are missing keeps this working if the
+                # selection service has not been redeployed yet.
+                hotels = [h for h in (response_json.get("hotels") or []) if h]
+                if (
+                    hotels
+                    and TELEGRAM_SELECTION_READY_MESSAGE
+                    and not await _lead_has_phone(ctx)
                 ):
-                    return
+                    if not _may_still_message(ctx, current_status_id, "selection"):
+                        return
 
-                try:
-                    update_resulting_row = await postgresql_manager.update_amo_lead(
-                        condition=bothunter_leads_table.c.chat_id == int(chat_id),
-                        update_values_dict={
-                            "selections_num": bothunter_leads_table.c.selections_num
-                            + 1,
-                            "selection_last_timestamp": func.now(),
-                        },
-                    )
-                    if update_resulting_row:
-                        selections_num = update_resulting_row.get("selections_num")
-                        last_ts = update_resulting_row.get("selection_last_timestamp")
-                        logger.info(
-                            f"Updated selections num to {selections_num}, last timestamp to {last_ts} "
-                            f"for user with chat_id: {chat_id}"
+                    if not await _store_pending_selection(ctx, selection_text):
+                        # nowhere to keep it — better to send it than lose it
+                        await _deliver_selection(
+                            ctx, selection_text, current_status_id, selections_num
                         )
-                    else:
-                        logger.warning(
-                            f"No lead row matched when incrementing selection counters for chat_id: {chat_id}"
-                        )
-                except RuntimeError as e:
-                    logger.error(
-                        f"Couldn't update selection num and timestamp: {chat_id} in DB due to this error: {e}."
-                    )
+                        return
 
-                import_message_response = await _mirror_outgoing_to_amo(
-                    source, amo_chat_id, selection_text
-                )
-                logger.info(
-                    f"Imported outgoing message with selection: {import_message_response}, user_id: {user_id}"
-                )
-                # decided from the freshly read status, not from the dicts
-                # fetched before the selection was built: moving a lead a
-                # manager has just picked up back to "processed by bot" would
-                # take it out of their hands
-                if current_status_id == STATUS_NOT_PROCESSED:
-                    await amo_manager.move_deal(
-                        source=source,
-                        lead_id=amo_id,
-                        status_id_to_move=STATUS_PROCESSED_BY_BOT,
+                    await _send_and_mirror(
+                        ctx,
+                        TELEGRAM_SELECTION_READY_MESSAGE.format(
+                            hotels=", ".join(hotels)
+                        ),
+                        "outgoing selection ready message",
                     )
-                    logger.info(f"Moved lead: {amo_id} to processed by bot")
-                elif current_status_id == STATUS_PROCESSED_BY_BOT:
-                    logger.info(f"Lead: {amo_id} already in processed by bot")
-                elif current_status_id is None:
-                    logger.warning(
-                        f"Couldn't read the status of lead: {amo_id}, leaving it where it is"
-                    )
-                else:
                     logger.info(
-                        f"Lead: {amo_id} is in status {current_status_id}, not moving it"
+                        f"Holding the selection for lead {amo_id} until a phone arrives "
+                        f"({len(hotels)} hotels announced)"
                     )
-
-                await asyncio.sleep(10)
-                if selections_num == 1:  # we send first reminder after first selection
-                    reminder = TELEGRAM_POSTSELECTION_MESSAGE_1
-                else:
-                    reminder = TELEGRAM_POSTSELECTION_MESSAGE_2
-                if not await _send_and_mirror(
-                    ctx, reminder, "outgoing message with reminder"
-                ):
                     return
+
+                await _deliver_selection(
+                    ctx, selection_text, current_status_id, selections_num
+                )
 
             except (
                 ClientResponseError,

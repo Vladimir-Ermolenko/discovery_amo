@@ -486,6 +486,33 @@ class AmoManager:
 
         return response
 
+    async def set_contact_phone(self, source: str, contact_id: int | str, phone: str):
+        """
+        Write a phone number onto a contact.
+
+        field_id 1021777 is the same PHONE field create_contact fills in. AMO
+        replaces the field's values wholesale, so this overwrites whatever was
+        there — only call it for contacts that have no number yet.
+        """
+        body = [
+            {
+                "id": int(contact_id),
+                "custom_fields_values": [
+                    {
+                        "field_id": 1021777,
+                        "values": [{"value": phone}],
+                    }
+                ],
+            }
+        ]
+        response = await self.session_manager.patch(
+            urljoin(self.base_url, "contacts"),
+            headers=self._get_headers(source),
+            data=json.dumps(body),
+        )
+
+        return response
+
     async def connect_contact_to_deal(
         self, source: str, contact_id: int | str, deal_id: int | str
     ):

@@ -127,6 +127,12 @@ TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE = config[
     "TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE"
 ]
 
+# announced instead of the selection itself while we ask the lead for a phone
+# number; {hotels} is filled with the names from the selection service. Optional
+# so the app still runs before the key is added — without it the selection is
+# delivered straight away, as it was before.
+TELEGRAM_SELECTION_READY_MESSAGE = config.get("TELEGRAM_SELECTION_READY_MESSAGE")
+
 SMS_TEXT_ON_NOT_ANSWERING = config["SMS_TEXT_ON_NOT_ANSWERING"]
 
 AMO_TELEGRAM_BOT_BLOCKED_NOTE = config["AMO_TELEGRAM_BOT_BLOCKED_NOTE"]
