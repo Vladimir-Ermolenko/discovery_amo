@@ -23,6 +23,7 @@ class AmoManager:
     STATUS_IDS: ClassVar[dict[str, str]] = {
         "not processed": "74461334",
         "processed by bot": "74461338",
+        "not responding": "74710270",
     }
     # how many ids to put in a single filter[...][] request
     CONTACTS_CHUNK_SIZE = 50

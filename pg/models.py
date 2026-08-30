@@ -94,5 +94,8 @@ bothunter_leads_table = Table(
     # its own, not selection_last_timestamp, which counts delivered selections.
     Column("pending_selection", Text, nullable=True),
     Column("pending_selection_at", TIMESTAMP(timezone=True), nullable=True),
+    # one-shot, like price_followup_sent and ping_1_sent: the sweep runs every
+    # 10 minutes and would otherwise resend on every tick past the threshold
+    Column("not_responding_message_sent", Boolean, nullable=False),
     schema="amo"
 )

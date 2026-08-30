@@ -3,6 +3,7 @@ from typing import Any
 
 from api.core.dependencies import (
     AMO_BOT_BLOCKED_NOTES,
+    TELEGRAM_NOT_RESPONDING_MESSAGE,
     TELEGRAM_PING_1_MESSAGE,
     TELEGRAM_PRICE_FOLLOWUP_MESSAGE,
     amo_manager,
@@ -71,9 +72,7 @@ PING_1_HOUR = 8  # 08:00 server local time (GMT+3)
 PING_1_WINDOW = timedelta(hours=1)
 
 
-async def needs_ping_1(
-    last_message: dict[str, Any], chat_id: int, source: str
-) -> bool:
+async def needs_ping_1(last_message: dict[str, Any], chat_id: int, source: str) -> bool:
     sender = last_message.get("sender")
     if not sender:
         logger.error(
@@ -96,29 +95,175 @@ async def needs_ping_1(
     return now.hour == PING_1_HOUR and now.minute < PING_1_WINDOW.seconds // 60
 
 
+async def _send_scheduled_message(
+    lead: Any, amo_id: Any, text: str, flag_column: str, description: str
+) -> bool:
+    """
+    Send one scheduled message to a lead, record it against `flag_column` so it
+    only goes out once, and mirror it into the AMO chat.
+
+    Returns False when the lead could not be reached, so the caller stops
+    working on them.
+    """
+    chat_id = lead["chat_id"]
+    source = lead["source"]
+    user_id = lead["user_id"]
+    amo_chat_id = str(lead["amo_chat_id"])
+
+    try:
+        await messanger_manager.send_message(chat_id=chat_id, text=text, source=source)
+    except BotBlockedError as e:
+        logger.error(
+            f"Bot blocked by lead with user id: {user_id}, unable to send {description}: {e}."
+        )
+        await amo_manager.create_note(
+            source=source,
+            entity_type="leads",
+            entity_id=amo_id,
+            note=AMO_BOT_BLOCKED_NOTES[source],
+        )
+        if not lead["blocked"]:
+            try:
+                update_resulting_row = await postgresql_manager.update_amo_lead(
+                    condition=bothunter_leads_table.c.chat_id == int(chat_id),
+                    update_values_dict={"blocked": True},
+                )
+                if not update_resulting_row:
+                    logger.warning(
+                        f"No lead found for chat_id={chat_id} and so blocked wasn't set to True"
+                    )
+                else:
+                    logger.info(
+                        f"Updated blocked to {update_resulting_row.get('blocked')} "
+                        f"for user with chat_id={chat_id}"
+                    )
+            except RuntimeError as db_err:
+                logger.error(
+                    f"Couldn't update blocked value for chat_id={chat_id} in DB "
+                    f"due to this error: {db_err}."
+                )
+        return False
+
+    logger.info(f"Sent {description} to lead {amo_id}")
+
+    try:
+        update_resulting_row = await postgresql_manager.update_amo_lead(
+            condition=bothunter_leads_table.c.chat_id == int(chat_id),
+            update_values_dict={flag_column: True},
+        )
+        if not update_resulting_row:
+            logger.warning(
+                f"No lead found for chat_id={chat_id} and so {flag_column} wasn't set to True"
+            )
+        else:
+            logger.info(
+                f"Updated {flag_column} to {update_resulting_row.get(flag_column)} "
+                f"for user with chat_id: {chat_id}"
+            )
+    except RuntimeError as db_err:
+        logger.error(
+            f"Couldn't update {flag_column} for chat_id={chat_id} in DB "
+            f"due to this error: {db_err}."
+        )
+
+    import_message_response = await amo_manager.import_message(
+        source=source,
+        message_type="outgoing",
+        amo_chat_id=amo_chat_id,
+        text=text,
+    )
+    message_id = import_message_response.get("new_message").get("msgid")
+    await amo_manager.change_delivery_status(
+        source=source,
+        message_id=message_id,
+        status="delivered",
+    )
+    logger.info(
+        f"Imported outgoing message with {description}: {import_message_response}, "
+        f"user id: {user_id}"
+    )
+    return True
+
+
+async def _lead_for_deal(amo_id: Any, contact_dict: dict[str, Any]) -> Any:
+    """The bothunter_leads row behind an AMO deal, or None if we have neither a
+    contact id nor a row for it."""
+    contact_id = contact_dict.get("contact_id")
+    if not contact_id:
+        logger.error(
+            f"Deal with amo_id={amo_id} doesn't have contact_id, cannot find corresponding lead in DB."
+        )
+        return None
+    return await postgresql_manager.select_amo_lead(
+        bothunter_leads_table.c.contact_id == int(contact_id)
+    )
+
+
+NOT_RESPONDING_DELAY = timedelta(hours=72)
+
+
+async def process_not_responding() -> None:
+    """
+    Nudge leads parked in "not responding" whose chat has been silent for 72
+    hours — whoever spoke last. One message per lead, guarded by
+    not_responding_message_sent.
+    """
+    deals = await amo_manager.get_deals_by_status_safe(
+        source=DEALS_FETCH_SOURCE, status="not responding"
+    )
+
+    for amo_id, contact_dict in deals.items():
+        lead = await _lead_for_deal(amo_id, contact_dict)
+        if not lead:
+            continue
+        if lead["not_responding_message_sent"] or lead["blocked"]:
+            continue
+
+        try:
+            chat_history_response = await amo_manager.get_chat_history(
+                source=lead["source"], amo_chat_id=str(lead["amo_chat_id"])
+            )
+            messages = (chat_history_response or {}).get("messages") or []
+            if not messages:
+                logger.info(f"Lead {amo_id} has an empty chat history, skipping")
+                continue
+
+            last_timestamp = max(m["timestamp"] for m in messages)
+            silent_since = datetime.fromtimestamp(last_timestamp, tz=timezone.utc)
+            if silent_since > datetime.now(timezone.utc) - NOT_RESPONDING_DELAY:
+                continue
+
+            logger.info(
+                f"Lead {amo_id} has been silent since {silent_since}, sending the "
+                f"not responding message"
+            )
+            await _send_scheduled_message(
+                lead,
+                amo_id,
+                TELEGRAM_NOT_RESPONDING_MESSAGE,
+                "not_responding_message_sent",
+                "not responding message",
+            )
+        except Exception as e:
+            logger.error(
+                f"Not responding message failed for lead {amo_id} "
+                f"(source={lead['source']}): {e}. !!! Check and fix the exact error !!!"
+            )
+            continue
+
+
 async def process_followups() -> None:
     deals = await amo_manager.get_deals_by_status_safe(
         source=DEALS_FETCH_SOURCE, status="processed by bot"
     )
 
     for amo_id, contact_dict in deals.items():
-        contact_id = contact_dict.get("contact_id")
-        if contact_id:
-            lead = await postgresql_manager.select_amo_lead(
-                bothunter_leads_table.c.contact_id == int(contact_id)
-            )
-
-            if not lead:
-                continue
-        else:
-            logger.error(
-                f"Deal with amo_id={amo_id} doesn't have contact_id, cannot find corresponding lead in DB."
-            )
+        lead = await _lead_for_deal(amo_id, contact_dict)
+        if not lead:
             continue
 
         amo_chat_id = str(lead["amo_chat_id"])
         chat_id = lead["chat_id"]
-        user_id = lead["user_id"]
         source = lead["source"]
 
         try:
@@ -135,168 +280,29 @@ async def process_followups() -> None:
             if not needs_followup_flag and not needs_ping_1_flag:
                 continue
 
-            # --- price follow-up ---
-            if needs_followup_flag and not lead["price_followup_sent"]:
-                # --- try to deliver the follow-up ---
-                try:
-                    await messanger_manager.send_message(
-                        chat_id=chat_id,
-                        text=TELEGRAM_PRICE_FOLLOWUP_MESSAGE,
-                        source=source,
-                    )
-                except BotBlockedError as e:
-                    logger.error(
-                        f"Bot blocked by lead with user id: {user_id}, unable to send message: {e}."
-                    )
-                    await amo_manager.create_note(
-                        source=source,
-                        entity_type="leads",
-                        entity_id=amo_id,
-                        note=AMO_BOT_BLOCKED_NOTES[source],
-                    )
-                    if not lead["blocked"]:
-                        try:
-                            update_resulting_row = await postgresql_manager.update_amo_lead(
-                                condition=bothunter_leads_table.c.chat_id == int(chat_id),
-                                update_values_dict={"blocked": True},
-                            )
-                            if not update_resulting_row:
-                                logger.warning(
-                                    f"No lead found for chat_id={chat_id} and so blocked wasn't set to True"
-                                )
-                            else:
-                                logger.info(
-                                    f"Updated blocked to {update_resulting_row.get('blocked')} "
-                                    f"for user with chat_id={chat_id}"
-                                )
-                        except RuntimeError as db_err:
-                            logger.error(
-                                f"Couldn't update blocked value for chat_id={chat_id} in DB "
-                                f"due to this error: {db_err}."
-                            )
-                    # Blocked path always skips the rest — no follow-up was delivered.
-                    continue
-
-                logger.info(f"Follow-up sent to lead {amo_id}")
-
-                # --- mark as sent in DB ---
-                try:
-                    update_resulting_row = await postgresql_manager.update_amo_lead(
-                        condition=bothunter_leads_table.c.chat_id == int(chat_id),
-                        update_values_dict={"price_followup_sent": True},
-                    )
-                    if not update_resulting_row:
-                        logger.warning(
-                            f"No lead found for chat_id={chat_id} and so price_followup_sent wasn't set to True"
-                        )
-                        continue
-                    price_followup_sent = update_resulting_row.get("price_followup_sent")
-                    logger.info(
-                        f"Updated price_followup_sent to {price_followup_sent} "
-                        f"for user with chat_id: {chat_id}"
-                    )
-                except RuntimeError as db_err:
-                    logger.error(
-                        f"Couldn't update price_followup_sent for chat_id={chat_id} in DB "
-                        f"due to this error: {db_err}."
-                    )
-
-                # --- mirror the outgoing message into AMO chat ---
-                import_message_response = await amo_manager.import_message(
-                    source=source,
-                    message_type="outgoing",
-                    amo_chat_id=amo_chat_id,
-                    text=TELEGRAM_PRICE_FOLLOWUP_MESSAGE,
+            if (
+                needs_followup_flag
+                and not lead["price_followup_sent"]
+                and not await _send_scheduled_message(
+                    lead,
+                    amo_id,
+                    TELEGRAM_PRICE_FOLLOWUP_MESSAGE,
+                    "price_followup_sent",
+                    "price follow-up",
                 )
-                message_id = import_message_response.get("new_message").get("msgid")
-                await amo_manager.change_delivery_status(
-                    source=source,
-                    message_id=message_id,
-                    status="delivered",
-                )
-                logger.info(
-                    f"Imported outgoing message with price followup: {import_message_response}, "
-                    f"user id: {user_id}"
-                )
+            ):
+                # blocked: nothing was delivered, so skip ping-1 too
+                continue
 
-            # --- ping-1 ---
-            if needs_ping_1_flag and not lead["ping_1_sent"]:
-                try:
-                    await messanger_manager.send_message(
-                        chat_id=chat_id,
-                        text=TELEGRAM_PING_1_MESSAGE,
-                        source=source,
-                    )
-                except BotBlockedError as e:
-                    logger.error(
-                        f"Bot blocked by lead with user id: {user_id}, unable to send ping-1: {e}."
-                    )
-                    await amo_manager.create_note(
-                        source=source,
-                        entity_type="leads",
-                        entity_id=amo_id,
-                        note=AMO_BOT_BLOCKED_NOTES[source],
-                    )
-                    if not lead["blocked"]:
-                        try:
-                            update_resulting_row = await postgresql_manager.update_amo_lead(
-                                condition=bothunter_leads_table.c.chat_id == int(chat_id),
-                                update_values_dict={"blocked": True},
-                            )
-                            if not update_resulting_row:
-                                logger.warning(
-                                    f"No lead found for chat_id={chat_id} and so blocked wasn't set to True"
-                                )
-                            else:
-                                logger.info(
-                                    f"Updated blocked to {update_resulting_row.get('blocked')} "
-                                    f"for user with chat_id={chat_id}"
-                                )
-                        except RuntimeError as db_err:
-                            logger.error(
-                                f"Couldn't update blocked value for chat_id={chat_id} in DB "
-                                f"due to this error: {db_err}."
-                            )
-                    continue
-
-                logger.info(f"Ping-1 sent to lead {amo_id}")
-
-                try:
-                    update_resulting_row = await postgresql_manager.update_amo_lead(
-                        condition=bothunter_leads_table.c.chat_id == int(chat_id),
-                        update_values_dict={"ping_1_sent": True},
-                    )
-                    if not update_resulting_row:
-                        logger.warning(
-                            f"No lead found for chat_id={chat_id} and so ping_1_sent wasn't set to True"
-                        )
-                    else:
-                        logger.info(
-                            f"Updated ping_1_sent to {update_resulting_row.get('ping_1_sent')} "
-                            f"for user with chat_id: {chat_id}"
-                        )
-                except RuntimeError as db_err:
-                    logger.error(
-                        f"Couldn't update ping_1_sent for chat_id={chat_id} in DB "
-                        f"due to this error: {db_err}."
-                    )
-
-                import_message_response = await amo_manager.import_message(
-                    source=source,
-                    message_type="outgoing",
-                    amo_chat_id=amo_chat_id,
-                    text=TELEGRAM_PING_1_MESSAGE,
+            if (
+                needs_ping_1_flag
+                and not lead["ping_1_sent"]
+                and not await _send_scheduled_message(
+                    lead, amo_id, TELEGRAM_PING_1_MESSAGE, "ping_1_sent", "ping-1"
                 )
-                message_id = import_message_response.get("new_message").get("msgid")
-                await amo_manager.change_delivery_status(
-                    source=source,
-                    message_id=message_id,
-                    status="delivered",
-                )
-                logger.info(
-                    f"Imported outgoing message with ping-1: {import_message_response}, "
-                    f"user id: {user_id}"
-                )
+            ):
+                continue
+
         except Exception as e:
             logger.error(
                 f"Follow-up failed for lead {amo_id} (source={source}): {e}. "
