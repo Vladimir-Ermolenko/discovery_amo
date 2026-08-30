@@ -12,6 +12,9 @@ from collections import defaultdict
 from urllib.parse import parse_qsl
 
 from api.core.dependencies import (
+    AMO_SMS_FAILED_NOTE,
+    AMO_SMS_NO_PHONE_NOTE,
+    AMO_SMS_SENT_NOTE,
     SMS_TEXT_ON_NOT_ANSWERING,
     amo_manager,
     logger,
@@ -28,9 +31,13 @@ SMS_TRIGGER_PIPELINE_ID = "9280266"
 # picks tg for the same reason
 AMO_SOURCE = "tg"
 
-# left on the lead after a send, and looked for before the next one: managers
-# move leads back and forth, and each re-entry would otherwise be another SMS
-SMS_NOTE_PREFIX = "Отправлено SMS"
+# Written after a send and looked for before the next one: managers move leads
+# back and forth, and each re-entry would otherwise be another SMS. Matching on
+# a short marker rather than the whole note keeps it working when the SMS body
+# changes, and when AMO reflows the multi-line text it stores.
+# AMO_SMS_SENT_NOTE must start with this; the two failure notes must not
+# contain it, or a lead that failed once would never be retried.
+SMS_SENT_NOTE_MARKER = "Отправлено SMS"
 
 _STATUS_EVENT_RE = re.compile(r"^leads\[status\]\[(\d+)\]\[(\w+)\]$")
 _NON_DIGITS_RE = re.compile(r"\D")
@@ -51,7 +58,7 @@ async def _already_messaged(lead_id: str) -> bool:
     notes_response = await amo_manager.get_notes(source=AMO_SOURCE, contact_id=lead_id)
     notes = ((notes_response or {}).get("_embedded") or {}).get("notes") or []
     return any(
-        SMS_NOTE_PREFIX in ((note.get("params") or {}).get("text") or "")
+        SMS_SENT_NOTE_MARKER in ((note.get("params") or {}).get("text") or "")
         for note in notes
     )
 
@@ -67,11 +74,29 @@ async def _send_sms_to_lead(lead_id: str) -> None:
         logger.warning(
             f"Lead {lead_id} entered the SMS stage but has no phone on its contact"
         )
+        await amo_manager.create_note(
+            source=AMO_SOURCE,
+            entity_type="leads",
+            entity_id=lead_id,
+            note=AMO_SMS_NO_PHONE_NOTE,
+        )
         return
 
-    response = await plusofon_manager.send_sms(
-        to=phone, text=SMS_TEXT_ON_NOT_ANSWERING
-    )
+    try:
+        response = await plusofon_manager.send_sms(
+            to=phone, text=SMS_TEXT_ON_NOT_ANSWERING
+        )
+    except Exception as e:
+        # the manager already folds transport and API failures into one message
+        logger.error(f"Couldn't send SMS for lead {lead_id} to {phone}: {e}")
+        await amo_manager.create_note(
+            source=AMO_SOURCE,
+            entity_type="leads",
+            entity_id=lead_id,
+            note=AMO_SMS_FAILED_NOTE,
+        )
+        return
+
     logger.info(f"Sent SMS for lead {lead_id} to {phone}: {response}")
 
     # written only after a successful send, so a failure can be retried by
@@ -80,7 +105,7 @@ async def _send_sms_to_lead(lead_id: str) -> None:
         source=AMO_SOURCE,
         entity_type="leads",
         entity_id=lead_id,
-        note=f"{SMS_NOTE_PREFIX}: {SMS_TEXT_ON_NOT_ANSWERING}",
+        note=AMO_SMS_SENT_NOTE.format(text=SMS_TEXT_ON_NOT_ANSWERING),
     )
 
 

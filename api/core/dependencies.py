@@ -135,6 +135,13 @@ TELEGRAM_SELECTION_READY_MESSAGE = config.get("TELEGRAM_SELECTION_READY_MESSAGE"
 
 SMS_TEXT_ON_NOT_ANSWERING = config["SMS_TEXT_ON_NOT_ANSWERING"]
 
+# notes left on the lead recording what happened to the SMS. The sent one is
+# also what stops a second SMS going out, so it has to stay distinguishable
+# from the two failures — see SMS_SENT_NOTE_MARKER.
+AMO_SMS_SENT_NOTE = config["AMO_SMS_SENT_NOTE"]
+AMO_SMS_NO_PHONE_NOTE = config["AMO_SMS_NO_PHONE_NOTE"]
+AMO_SMS_FAILED_NOTE = config["AMO_SMS_FAILED_NOTE"]
+
 AMO_TELEGRAM_BOT_BLOCKED_NOTE = config["AMO_TELEGRAM_BOT_BLOCKED_NOTE"]
 AMO_VK_BOT_BLOCKED_NOTE = config["AMO_VK_BOT_BLOCKED_NOTE"]
 AMO_MAX_BOT_BLOCKED_NOTE = config["AMO_MAX_BOT_BLOCKED_NOTE"]
