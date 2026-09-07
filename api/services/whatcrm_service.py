@@ -6,6 +6,7 @@ from api.core.dependencies import whatcrm_logger as logger
 from utils.task_logging import log_task_exceptions
 
 _PHONE_RE = re.compile(r"[^\d]")
+_IGNORED_TELEGRAM_CHAT_IDS = {"-1004443122668"}
 
 
 def _normalize_phone(raw: str) -> str:
@@ -85,6 +86,11 @@ async def process_whatcrm_whatsapp(update: dict[str, Any]) -> None:
 @log_task_exceptions(logger)
 async def process_whatcrm_telegram(update: dict[str, Any]) -> None:
     for msg in update.get("messages") or []:
+        chat_id = str(msg.get("chatId") or "")
+        if chat_id in _IGNORED_TELEGRAM_CHAT_IDS:
+            logger.info(f"WhatCRM TG: ignoring configured chat_id={chat_id}")
+            continue
+
         if msg.get("fromMe") or msg.get("isOutgoing"):
             continue
         body = (msg.get("body") or "").strip()
