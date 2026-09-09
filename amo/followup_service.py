@@ -216,9 +216,6 @@ async def process_not_responding() -> None:
     for amo_id, contact_dict in deals.items():
         deal_name = str(contact_dict.get("deal_name") or "").lower()
         if COMMENTS_LEAD_MARKER in deal_name:
-            logger.info(
-                f"Lead {amo_id} is a comments lead, skipping not responding message"
-            )
             continue
 
         lead = await _lead_for_deal(amo_id, contact_dict)
