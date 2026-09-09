@@ -20,29 +20,41 @@ class PlusofonManager:
         token: str,
         number_id: int | str,
         base_url: Optional[str] = None,
+        relay_token: Optional[str] = None,
     ):
         """
         Args:
             token: API token from ЛК → Разработчикам → Доступ к API.
             number_id: id of the sender number (not the number itself). Accepts
                 a string because ConfigReader is typed as returning them.
-            base_url: host to send to, defaulting to the API itself. Plusofon
-                drops traffic from our server, so this can point at a relay
-                that forwards /api/v1/... on unchanged — the same arrangement
-                the Telegram bots use via WORKER_URL.
+            base_url: Exact relay endpoint to call. When omitted, requests go
+                directly to the Plusofon API.
+            relay_token: Secret sent to the relay in X-Relay-Token. Required
+                when base_url is configured; the Plusofon bearer token is then
+                kept out of the request to the relay.
         """
         self._token = token
         self._number_id = int(number_id)
-        self._base_url = (base_url or self.BASE_URL).rstrip("/")
+        self._relay_url = base_url.rstrip("/") if base_url else None
+        self._relay_token = relay_token
+
+        if self._relay_url and not self._relay_token:
+            raise ValueError(
+                "PLUSOFON_RELAY_TOKEN is required when PLUSOFON_BASE_URL is set"
+            )
 
     @property
     def _headers(self) -> dict[str, str]:
-        return {
+        headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
             "Client": self.CLIENT_ID,
-            "Authorization": f"Bearer {self._token}",
         }
+        if self._relay_url:
+            headers["X-Relay-Token"] = self._relay_token or ""
+        else:
+            headers["Authorization"] = f"Bearer {self._token}"
+        return headers
 
     async def send_sms(
         self,
@@ -71,7 +83,9 @@ class PlusofonManager:
             "count_pdu": True,
         }
 
-        url = f"{self._base_url}/api/v1/sms"
+        # A Cloud Function has one exact invocation URL. Direct Plusofon calls
+        # still use its normal /api/v1/sms endpoint.
+        url = self._relay_url or f"{self.BASE_URL}/api/v1/sms"
         owns_session = session is None
         session = session or aiohttp.ClientSession()
         try:

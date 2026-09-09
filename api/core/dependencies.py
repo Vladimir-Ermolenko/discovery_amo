@@ -84,9 +84,10 @@ messanger_manager = MessangerManager(
 plusofon_manager = PlusofonManager(
     token=config["PLUSOFON_API_TOKEN"],
     number_id=config["PLUSOFON_NUMBER_ID"],
-    # optional: set it to the relay worker while Plusofon drops traffic from
-    # this server's IP, leave it out to go straight to their API
+    # Optional exact relay endpoint. When it is present, authenticate to it
+    # with a separate secret instead of exposing the Plusofon bearer token.
     base_url=config.get("PLUSOFON_BASE_URL"),
+    relay_token=config.get("PLUSOFON_RELAY_TOKEN"),
 )
 
 postgresql_manager = PostgresqlManager(config["DATABASE_URL"])
