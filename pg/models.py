@@ -82,18 +82,28 @@ bothunter_leads_table = Table(
     Column("user_id", BigInteger),
     Column("selections_num", Integer, server_default="0"),
     Column("selection_last_timestamp", TIMESTAMP(timezone=True), nullable=True),
+    # Unlike selections_num, this is never reset after 24 hours. It determines
+    # whether a request is the lead's first selection or a subsequent one.
+    Column(
+        "has_received_selection",
+        Boolean,
+        nullable=False,
+        server_default="false",
+    ),
     Column("id", BigInteger, primary_key=True),
     Column("price_followup_sent", Boolean, nullable=False),
     Column("amo_lead_id", BigInteger),
     Column("blocked", Boolean, nullable=False),
     Column("source", Text, nullable=False),
     Column("ping_1_sent", Boolean, nullable=False),
-    # A selection that has been built but not yet sent, because we are waiting
-    # for the lead to give us a phone number. Non-null means "awaiting a phone" —
-    # there is no separate flag to drift out of sync with it. The timestamp is
-    # its own, not selection_last_timestamp, which counts delivered selections.
-    Column("pending_selection", Text, nullable=True),
-    Column("pending_selection_at", TIMESTAMP(timezone=True), nullable=True),
+    # Set when a lead requested another selection but their AMO contact has no
+    # phone. The next valid phone reply clears it and resumes selection build.
+    Column(
+        "awaiting_phone_for_selection",
+        Boolean,
+        nullable=False,
+        server_default="false",
+    ),
     # one-shot, like price_followup_sent and ping_1_sent: the sweep runs every
     # 10 minutes and would otherwise resend on every tick past the threshold
     Column("not_responding_message_sent", Boolean, nullable=False),

@@ -129,11 +129,12 @@ TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE = config[
     "TELEGRAM_ERROR_AFTER_PRESELECTION_MESSAGE"
 ]
 
-# announced instead of the selection itself while we ask the lead for a phone
-# number; {hotels} is filled with the names from the selection service. Optional
-# so the app still runs before the key is added — without it the selection is
-# delivered straight away, as it was before.
-TELEGRAM_SELECTION_READY_MESSAGE = config.get("TELEGRAM_SELECTION_READY_MESSAGE")
+# Used before a second or later selection when the AMO contact has no phone.
+# Optional during rollout so adding the DB migration and deploying the code do
+# not also require an atomic config-file change.
+TELEGRAM_PHONE_REQUIRED_FOR_NEXT_SELECTION_MESSAGE = config.get(
+    "TELEGRAM_PHONE_REQUIRED_FOR_NEXT_SELECTION_MESSAGE"
+)
 
 SMS_TEXT_ON_NOT_ANSWERING = config["SMS_TEXT_ON_NOT_ANSWERING"]
 

@@ -21,7 +21,7 @@ from api.core.dependencies import (
     TELEGRAM_POSTSELECTION_MESSAGE_2,
     TELEGRAM_PRESELECTION_MESSAGE_1,
     TELEGRAM_PRESELECTION_MESSAGE_2,
-    TELEGRAM_SELECTION_READY_MESSAGE,
+    TELEGRAM_PHONE_REQUIRED_FOR_NEXT_SELECTION_MESSAGE,
     amo_manager,
     logger,
     messanger_manager,
@@ -58,11 +58,6 @@ def _promises_selection(text: str) -> bool:
     lowered = (text or "").lower()
     return any(marker in lowered for marker in SELECTION_PROMISE_MARKERS)
 
-
-# A selection is held for this long while we wait for a phone number. After
-# that the prices are stale and it is cheaper to build a fresh one than to send
-# something out of date.
-PENDING_SELECTION_TTL = timedelta(hours=24)
 
 # +7 999 123-45-67 / 8(999)1234567 / 9991234567 — an optional 7/8 country digit
 # then ten more, with any of the usual separators between the groups. Anchored
@@ -255,12 +250,6 @@ async def _send_and_mirror(
     return True
 
 
-# outcomes of looking at a reply while a built selection is being held back
-PENDING_DELIVERED = "delivered"
-PENDING_EXPIRED = "expired"
-PENDING_AWAITING = "awaiting"
-
-
 async def _deliver_selection(
     ctx: _LeadContext,
     selection_text: str,
@@ -288,6 +277,7 @@ async def _deliver_selection(
             update_values_dict={
                 "selections_num": bothunter_leads_table.c.selections_num + 1,
                 "selection_last_timestamp": func.now(),
+                "has_received_selection": True,
             },
         )
         if update_resulting_row:
@@ -344,73 +334,46 @@ async def _deliver_selection(
     return True
 
 
-async def _lead_has_phone(ctx: _LeadContext) -> bool:
-    """True when the AMO contact already carries a phone, so there is no need
-    to ask for one. An AMO hiccup is reported as 'no phone': asking a lead we
-    already have a number for is a smaller cost than withholding the selection."""
+async def _set_awaiting_phone(ctx: _LeadContext, value: bool) -> bool:
+    """Persist whether the lead's next reply should be treated as a phone."""
     try:
-        contact = await amo_manager.get_lead_contact_info(ctx.source, ctx.amo_id)
-    except Exception as e:
-        logger.warning(f"Couldn't read the contact of lead {ctx.amo_id}: {e}")
-        return False
-    return bool((contact or {}).get("phone"))
-
-
-async def _store_pending_selection(ctx: _LeadContext, selection_text: str) -> bool:
-    try:
-        await postgresql_manager.update_amo_lead(
+        row = await postgresql_manager.update_amo_lead(
             condition=bothunter_leads_table.c.chat_id == int(ctx.chat_id),
-            update_values_dict={
-                "pending_selection": selection_text,
-                "pending_selection_at": func.now(),
-            },
+            update_values_dict={"awaiting_phone_for_selection": value},
         )
+        if not row:
+            logger.warning(
+                f"No lead row matched when setting awaiting-phone={value} "
+                f"for chat_id={ctx.chat_id}"
+            )
+            return False
         return True
     except RuntimeError as e:
-        logger.error(f"Couldn't hold the selection for chat_id={ctx.chat_id}: {e}.")
+        logger.error(
+            f"Couldn't set awaiting-phone={value} for chat_id={ctx.chat_id}: {e}"
+        )
         return False
 
 
-async def _clear_pending_selection(ctx: _LeadContext) -> None:
-    try:
-        await postgresql_manager.update_amo_lead(
-            condition=bothunter_leads_table.c.chat_id == int(ctx.chat_id),
-            update_values_dict={
-                "pending_selection": None,
-                "pending_selection_at": None,
-            },
-        )
-    except RuntimeError as e:
-        logger.error(
-            f"Couldn't clear the held selection for chat_id={ctx.chat_id}: {e}."
-        )
-
-
-async def _resolve_pending_selection(
+async def _phone_reply(
     ctx: _LeadContext, lead: Any, payloads: list[dict[str, Any]]
-) -> str:
-    """Decide what a reply means while a selection is being held back."""
-    pending_at = lead["pending_selection_at"]
-    if (
-        pending_at is not None
-        and datetime.now(timezone.utc) - pending_at > PENDING_SELECTION_TTL
-    ):
-        logger.info(
-            f"Selection held for lead {ctx.amo_id} is older than "
-            f"{PENDING_SELECTION_TTL}, discarding it so a fresh one is built"
-        )
-        await _clear_pending_selection(ctx)
-        return PENDING_EXPIRED
+) -> bool:
+    """Save a valid reply to the phone request and clear the waiting state.
 
+    Invalid replies return False and continue through the regular GPT flow, so
+    only the first phone request is scripted.
+    """
     phone = next(
-        (phone for phone in (find_phone(p.get("text") or "") for p in payloads) if phone),
+        (
+            phone
+            for phone in (find_phone(p.get("text") or "") for p in payloads)
+            if phone
+        ),
         None,
     )
     if not phone:
-        logger.info(f"No phone number in the reply from lead {ctx.amo_id}, asking again")
-        return PENDING_AWAITING
+        return False
 
-    logger.info(f"Lead {ctx.amo_id} gave phone {phone}, delivering the held selection")
     contact_id = lead["contact_id"]
     if contact_id:
         try:
@@ -419,21 +382,11 @@ async def _resolve_pending_selection(
             )
             logger.info(f"Wrote phone {phone} to contact {contact_id}")
         except Exception as e:
-            # the lead still gets the selection; the number is only lost to the CRM
+            # The user supplied what we requested, so an AMO outage must not
+            # make them repeat it or prevent the promised selection.
             logger.error(f"Couldn't write phone to contact {contact_id}: {e}")
 
-    delivered = await _deliver_selection(
-        ctx,
-        lead["pending_selection"],
-        await _current_status_id(ctx),
-        int(lead["selections_num"]),
-    )
-    if delivered:
-        await _clear_pending_selection(ctx)
-        return PENDING_DELIVERED
-
-    # keep it held so it can go out on the next attempt
-    return PENDING_AWAITING
+    return await _set_awaiting_phone(ctx, False)
 
 
 # chatgpt_manager is needed only for "new_message" events
@@ -642,16 +595,13 @@ async def process_webhook_bothunter(
             )
             return
 
-        # A selection may already be built and waiting on a phone number. This
-        # runs before the 3-per-24h check on purpose: that selection was built
-        # while the lead was still under the limit, so it is owed to them.
-        pending_state = None
-        if lead["pending_selection"]:
-            pending_state = await _resolve_pending_selection(ctx, lead, payloads)
-            if pending_state == PENDING_DELIVERED:
-                return
-            # otherwise fall through to the model: it either asks for the number
-            # again, or the held selection expired and a fresh one can be built
+        # A selection requested on the previous turn was deliberately not
+        # built until the lead supplied a phone. Only consume that state after
+        # confirming the deal is still owned by the bot.
+        awaiting_phone = bool(lead["awaiting_phone_for_selection"])
+        resume_selection_after_phone = False
+        if awaiting_phone:
+            resume_selection_after_phone = await _phone_reply(ctx, lead, payloads)
 
         if (
             selection_last_timestamp is not None
@@ -780,39 +730,91 @@ async def process_webhook_bothunter(
 
         messages_history_for_selection += "\nминималка"
 
-        assert chatgpt_manager is not None
-        try:
-            messages_history_for_request = chatgpt_manager.build_messages(
-                messages_history_for_answer
-            )
-            cgpt_response = await chatgpt_manager.send_request(
-                messages=messages_history_for_request,
-            )
-            logger.info(f"ChatGPT response: {cgpt_response}")
-        except (KeyError, json.decoder.JSONDecodeError) as e:
-            logger.error(f"Got an unexpected response or error from OpenAI: {e}")
+        if resume_selection_after_phone:
+            answer = TELEGRAM_PRESELECTION_MESSAGE_2
+            confirmed = 1
+        else:
+            assert chatgpt_manager is not None
+            try:
+                if awaiting_phone:
+                    # Let the model phrase every follow-up after the initial
+                    # scripted request, while making the business constraint
+                    # explicit: no selection is built until a phone is given.
+                    messages_history_for_answer.append(
+                        {
+                            "role": "developer",
+                            "text": (
+                                "The user has already been asked for a phone number "
+                                "before their next tour selection, but has not supplied "
+                                "a valid one yet. Respond naturally to their latest "
+                                "message and, where appropriate, ask for the phone again. "
+                                "Do not promise that a selection will be sent now and set "
+                                "confirmed to 0."
+                            ),
+                        }
+                    )
+                messages_history_for_request = chatgpt_manager.build_messages(
+                    messages_history_for_answer
+                )
+                cgpt_response = await chatgpt_manager.send_request(
+                    messages=messages_history_for_request,
+                )
+                logger.info(f"ChatGPT response: {cgpt_response}")
+            except (KeyError, json.decoder.JSONDecodeError) as e:
+                logger.error(f"Got an unexpected response or error from OpenAI: {e}")
 
-            await _send_and_mirror(
-                ctx,
-                TELEGRAM_ERROR_MESSAGE,
-                "outgoing error message",
-                log_level=logging.WARNING,
-            )
-            return
+                await _send_and_mirror(
+                    ctx,
+                    TELEGRAM_ERROR_MESSAGE,
+                    "outgoing error message",
+                    log_level=logging.WARNING,
+                )
+                return
 
-        answer = cgpt_response["next_message"]
-        confirmed = int(cgpt_response["confirmed"])
+            answer = cgpt_response["next_message"]
+            confirmed = int(cgpt_response["confirmed"])
 
-        if confirmed and pending_state == PENDING_AWAITING:
-            # a selection is already built and waiting on a phone number —
-            # building another one would leave two of them held
+        if confirmed and awaiting_phone and not resume_selection_after_phone:
+            # GPT still handles the reply naturally, but it cannot start the
+            # selection while the durable state says a phone is still missing.
             logger.info(
-                f"Lead {amo_id} still owes us a phone number, not building another "
-                f"selection despite confirmed=1"
+                f"Lead {amo_id} still owes us a phone number; ignoring "
+                "confirmed=1 from the model"
             )
             confirmed = 0
 
         if confirmed:
+            # The first selection is always delivered. Before spending time
+            # building a later one, require a phone only when AMO positively
+            # confirms that the contact has none. An AMO lookup failure keeps
+            # the old permissive behaviour.
+            if lead["has_received_selection"] and not resume_selection_after_phone:
+                try:
+                    contact = await amo_manager.get_lead_contact_info(source, amo_id)
+                    contact_has_phone = bool((contact or {}).get("phone"))
+                except Exception as e:
+                    logger.warning(
+                        f"Couldn't check phone for lead {amo_id}; continuing with "
+                        f"selection rather than blocking it: {e}"
+                    )
+                    contact_has_phone = True
+
+                if not contact_has_phone:
+                    if not await _set_awaiting_phone(ctx, True):
+                        # Without durable state we cannot reliably interpret the
+                        # next message as a phone, so continue with the selection.
+                        logger.warning(
+                            f"Couldn't persist phone-wait state for lead {amo_id}; "
+                            "building the selection now"
+                        )
+                    else:
+                        await _send_and_mirror(
+                            ctx,
+                            TELEGRAM_PHONE_REQUIRED_FOR_NEXT_SELECTION_MESSAGE,
+                            "phone request before next selection",
+                        )
+                        return
+
             if answer.lower().find("следующим сообщением") != -1:
                 if selections_num == 0:
                     answer = TELEGRAM_PRESELECTION_MESSAGE_1
@@ -924,40 +926,6 @@ async def process_webhook_bothunter(
                         selection_text += f"\n\nПосчитала подборку для {adults} человека, если нужно для другого количества – пожалуйста, скажите, пересчитаю."
                     else:
                         selection_text += f"\n\nПосчитала подборку для {adults} человек, если нужно для другого количества – пожалуйста, скажите, пересчитаю."
-
-                # The selection is only handed over once we have a phone number.
-                # Leads whose contact already carries one are sent it straight
-                # away, as before. Falling back to direct delivery when the
-                # hotels or the template are missing keeps this working if the
-                # selection service has not been redeployed yet.
-                hotels = [h for h in (response_json.get("hotels") or []) if h]
-                if (
-                    hotels
-                    and TELEGRAM_SELECTION_READY_MESSAGE
-                    and not await _lead_has_phone(ctx)
-                ):
-                    if not _may_still_message(ctx, current_status_id, "selection"):
-                        return
-
-                    if not await _store_pending_selection(ctx, selection_text):
-                        # nowhere to keep it — better to send it than lose it
-                        await _deliver_selection(
-                            ctx, selection_text, current_status_id, selections_num
-                        )
-                        return
-
-                    await _send_and_mirror(
-                        ctx,
-                        TELEGRAM_SELECTION_READY_MESSAGE.format(
-                            hotels=", ".join(hotels)
-                        ),
-                        "outgoing selection ready message",
-                    )
-                    logger.info(
-                        f"Holding the selection for lead {amo_id} until a phone arrives "
-                        f"({len(hotels)} hotels announced)"
-                    )
-                    return
 
                 await _deliver_selection(
                     ctx, selection_text, current_status_id, selections_num
