@@ -137,11 +137,13 @@ TELEGRAM_PHONE_REQUIRED_FOR_NEXT_SELECTION_MESSAGE = config.get(
 )
 
 SMS_TEXT_ON_NOT_ANSWERING = config["SMS_TEXT_ON_NOT_ANSWERING"]
+SMS_TEXT_ON_REACTIVATION = config["SMS_TEXT_ON_REACTIVATION"]
 
 # notes left on the lead recording what happened to the SMS. The sent one is
 # also what stops a second SMS going out, so it has to stay distinguishable
-# from the two failures — see SMS_SENT_NOTE_MARKER.
-AMO_SMS_SENT_NOTE = config["AMO_SMS_SENT_NOTE"]
+# from the two failures and from the other SMS rule.
+AMO_SMS_NOT_ANSWERING_SENT_NOTE = config["AMO_SMS_NOT_ANSWERING_SENT_NOTE"]
+AMO_SMS_REACTIVATION_SENT_NOTE = config["AMO_SMS_REACTIVATION_SENT_NOTE"]
 AMO_SMS_NO_PHONE_NOTE = config["AMO_SMS_NO_PHONE_NOTE"]
 AMO_SMS_FAILED_NOTE = config["AMO_SMS_FAILED_NOTE"]
 

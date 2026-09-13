@@ -217,10 +217,9 @@ async def whatcrm_whatsapp_webhook(request: Request, background_tasks: Backgroun
     return PlainTextResponse("ok", status_code=200)
 
 
-# endpoint to get digital pipeline webhooks from AMO
-# AMO sends these form-encoded, not as the JSON the docs show, so the brackets
-# arrive percent-escaped (leads%5Bstatus%5D%5B0%5D%5Bid%5D) — parse_qsl decodes
-# them. Falls back to the raw text if the body ever stops being form-encoded.
+# Endpoint for lead-created and digital-pipeline status webhooks from AMO.
+# AMO sends these form-encoded, so bracketed keys such as
+# leads%5Bstatus%5D%5B0%5D%5Bid%5D arrive percent-escaped; parse_qsl decodes them.
 @router.post("/amo_events")
 async def amo_events_webhook(request: Request, background_tasks: BackgroundTasks):
     raw_body = await request.body()
