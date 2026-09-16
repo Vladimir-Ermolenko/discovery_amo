@@ -2,7 +2,7 @@ from typing import Any
 
 from api.core.dependencies import (
     TELEGRAM_CONFIRMATION_TIMEOUT_REMINDER,
-    TELEGRAM_PRESELECTION_MESSAGE_1,
+    TELEGRAM_PRESELECTION_MESSAGE_AUTO,
     logger,
     postgresql_manager,
 )
@@ -101,7 +101,7 @@ async def _handle_claimed_timeout(lead: Any) -> None:
     if int(lead["confirmation_timeout_attempts"] or 0) == 1:
         if not await _send_and_mirror(
             ctx,
-            TELEGRAM_PRESELECTION_MESSAGE_1,
+            TELEGRAM_PRESELECTION_MESSAGE_AUTO,
             "automatic preselection message",
         ):
             raise RuntimeError("could not deliver the automatic preselection message")
