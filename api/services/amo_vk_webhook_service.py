@@ -7,6 +7,7 @@ from api.core.dependencies import (
     messanger_manager,
     postgresql_manager,
 )
+from api.services.confirmation_timeout_state import cancel_confirmation_timeout
 from messanger_manager.exceptions import BotBlockedError
 from pg.models import bothunter_leads_table
 from utils.task_logging import log_task_exceptions
@@ -33,6 +34,8 @@ async def process_webhook_amo_vk(payload: dict[str, Any]) -> None:
     amo_id = lead["amo_lead_id"]
     chat_id = lead["chat_id"]
     user_id = lead["user_id"]
+
+    await cancel_confirmation_timeout(chat_id, "manager reply in VK")
 
     try:
         await messanger_manager.send_message(

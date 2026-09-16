@@ -4,6 +4,7 @@ from typing import Any, Dict
 
 from api.core.dependencies import create_chatgpt_manager, logger
 from api.services.bothunter_webhook_service import process_webhook_bothunter
+from api.services.confirmation_timeout_state import cancel_confirmation_timeout
 from utils.task_logging import log_task_exceptions
 
 user_queues: Dict[str, asyncio.Queue[Any]] = {}
@@ -23,6 +24,13 @@ def get_user_id(payload: dict[str, Any]) -> str:
 @log_task_exceptions(logger)
 async def enqueue_payload(payload: dict[str, Any]):
     user_id = get_user_id(payload)
+
+    # Do this before the batching delay: the one-hour job may become due while
+    # the client's reply is waiting in this queue.
+    await cancel_confirmation_timeout(
+        chat_id=payload.get("chat_id"),
+        reason="client reply",
+    )
 
     # No awaits between the lookup and the put, so a worker that is shutting
     # itself down cannot remove the queue from under us half way through.

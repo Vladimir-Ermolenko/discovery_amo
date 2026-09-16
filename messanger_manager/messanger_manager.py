@@ -7,6 +7,7 @@ from messanger_manager.exceptions import BotBlockedError, ChatNotFoundError
 from messanger_manager.max_manager.max_manager import MaxManager
 from messanger_manager.telegram_manager.telegram_manager import TelegramManager
 from messanger_manager.vk_manager.vk_manager import VkManager
+from utils.selection_params import REQUIRED_SELECTION_PARAMS, missing_selection_params
 
 # TelegramBadRequest covers everything Telegram rejects, most of which is our
 # fault (message too long, bad entities) and must keep bubbling up. These are
@@ -16,7 +17,6 @@ _CHAT_NOT_FOUND_MESSAGES = (
     "user not found",
     "peer_id_invalid",
 )
-
 
 class MessangerManager:
     def __init__(
@@ -83,18 +83,8 @@ class MessangerManager:
         if adults is not None:
             adults = int(adults)
 
-        necessary_params_dict = {
-            "country": country,
-            "departure": departure,
-            "date_from": date_from,
-            "date_to": date_to,
-            "nights_from": nights_from,
-            "nights_to": nights_to,
-            "adults": adults,
-        }
-        if list(necessary_params_dict.values()).count(None) != len(
-            necessary_params_dict
-        ):
+        missing_params = missing_selection_params(params)
+        if len(missing_params) != len(REQUIRED_SELECTION_PARAMS):
             message_starts = ["Готово!", "Всё собрала!", "Всё получилось!"]
             message = (
                 message_starts[random.randint(0, len(message_starts) - 1)]
@@ -139,33 +129,25 @@ class MessangerManager:
                     else:
                         message += f"\n– на {adults} человек."
 
-            if list(necessary_params_dict.values()).count(None) == 0:
+            if not missing_params:
                 message += "\n\nЕсли я где-то ошиблась, пожалуйста, поправьте.\nЕсли всё корректно, то напишите об этом, пожалуйста, и я сформирую вам подборку туров."
             else:
                 message += "\n\nК сожалению, не смогла разобрать "
-                for param_name, param_value in necessary_params_dict.items():
-                    if param_value is None:
-                        if param_name == "country":
-                            message += "в какую страну хотели бы полететь. Подскажите, пожалуйста, куда ищем тур?"
-                            break
-                        elif param_name == "departure":
-                            message += "из какого города хотели бы вылетать. Подскажите, пожалуйста, откуда смотрим вылет?"
-                            break
-                        elif param_name == "date_from":
-                            message += "с какой даты ищем туры. Подскажите, пожалуйста, минимальную удобную дату вылета?"
-                            break
-                        elif param_name == "date_to":
-                            message += "по какую дату ищем туры. Подскажите, пожалуйста, максимальную удобную дату вылета?"
-                            break
-                        elif param_name == "nights_from":
-                            message += "на сколько дней хотели бы полететь. Подскажите, пожалуйста, какое минимальное количество дней рассматриваете?"
-                            break
-                        elif param_name == "nights_to":
-                            message += "на сколько дней хотели бы полететь. Подскажите, пожалуйста, какое максимальное количество дней рассматриваете?"
-                            break
-                        elif param_name == "adults":
-                            message += "сколько человек полетит. Подскажите, пожалуйста, на сколько человек ищем тур?"
-                            break
+                param_name = missing_params[0]
+                if param_name == "country":
+                    message += "в какую страну хотели бы полететь. Подскажите, пожалуйста, куда ищем тур?"
+                elif param_name == "departure":
+                    message += "из какого города хотели бы вылетать. Подскажите, пожалуйста, откуда смотрим вылет?"
+                elif param_name == "date_from":
+                    message += "с какой даты ищем туры. Подскажите, пожалуйста, минимальную удобную дату вылета?"
+                elif param_name == "date_to":
+                    message += "по какую дату ищем туры. Подскажите, пожалуйста, максимальную удобную дату вылета?"
+                elif param_name == "nights_from":
+                    message += "на сколько дней хотели бы полететь. Подскажите, пожалуйста, какое минимальное количество дней рассматриваете?"
+                elif param_name == "nights_to":
+                    message += "на сколько дней хотели бы полететь. Подскажите, пожалуйста, какое максимальное количество дней рассматриваете?"
+                elif param_name == "adults":
+                    message += "сколько человек полетит. Подскажите, пожалуйста, на сколько человек ищем тур?"
 
             message += "\n\nТакже, напишите, пожалуйста, как могу к Вам обращаться? Не высветилось имя("
 

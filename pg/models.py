@@ -8,7 +8,7 @@ from sqlalchemy import (
     Table,
     Text,
 )
-from sqlalchemy.dialects.postgresql import CHAR, TIMESTAMP, UUID
+from sqlalchemy.dialects.postgresql import CHAR, JSONB, TIMESTAMP, UUID
 from sqlalchemy.sql import func
 
 # Metadata is a container for table definitions
@@ -107,5 +107,23 @@ bothunter_leads_table = Table(
     # one-shot, like price_followup_sent and ping_1_sent: the sweep runs every
     # 10 minutes and would otherwise resend on every tick past the threshold
     Column("not_responding_message_sent", Boolean, nullable=False),
+    # Durable state for the one-hour action after the initial parameter
+    # confirmation message. Nullable state means the lead has no pending action.
+    Column("confirmation_requested_at", TIMESTAMP(timezone=True), nullable=True),
+    Column("confirmation_params", JSONB, nullable=True),
+    Column("confirmation_selection_input", Text, nullable=True),
+    Column("confirmation_timeout_status", String(20), nullable=True),
+    Column(
+        "confirmation_timeout_claimed_at",
+        TIMESTAMP(timezone=True),
+        nullable=True,
+    ),
+    Column(
+        "confirmation_timeout_attempts",
+        Integer,
+        nullable=False,
+        server_default="0",
+    ),
+    Column("confirmation_timeout_last_error", Text, nullable=True),
     schema="amo"
 )

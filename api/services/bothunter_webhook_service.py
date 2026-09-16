@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import re
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -29,6 +30,7 @@ from api.core.dependencies import (
     session_manager,
     telegram_alert_manager,
 )
+from api.services.confirmation_timeout_state import cancel_confirmation_timeout
 from chatgpt.chatgpt_manager import ChatGPTManager
 from messanger_manager.exceptions import BotBlockedError
 from pg.models import bothunter_leads_table
@@ -255,6 +257,8 @@ async def _deliver_selection(
     selection_text: str,
     current_status_id: int | None,
     selections_num: int,
+    *,
+    may_continue: Callable[[], Awaitable[bool]] | None = None,
 ) -> bool:
     """
     Send a built selection and everything that follows it: count it, mirror it
@@ -325,6 +329,12 @@ async def _deliver_selection(
         )
 
     await asyncio.sleep(10)
+    if may_continue is not None and not await may_continue():
+        logger.info(
+            f"Not sending the post-selection reminder for chat_id={ctx.chat_id}: "
+            "the delayed trigger was cancelled."
+        )
+        return True
     reminder = (
         TELEGRAM_POSTSELECTION_MESSAGE_1
         if selections_num == 1  # first reminder goes out after the first selection
@@ -332,6 +342,122 @@ async def _deliver_selection(
     )
     await _send_and_mirror(ctx, reminder, "outgoing message with reminder")
     return True
+
+
+async def build_and_deliver_selection(
+    ctx: _LeadContext,
+    selection_input: str,
+    selections_num: int,
+    *,
+    may_continue: Callable[[], Awaitable[bool]] | None = None,
+) -> bool:
+    """Build and deliver a selection through the shared production workflow.
+
+    ``may_continue`` lets delayed jobs stop after the expensive build when a
+    client or manager has replied in the meantime.
+    """
+    logger.info(
+        f"Sending request to build_selection: "
+        f"{json.dumps({'type': 'get_selection', 'text': selection_input}, indent=2, ensure_ascii=False)}"
+    )
+    response_json = await session_manager.run_job(
+        url="https://discovery-amo.ru/build_selection",
+        payload={"type": "get_selection", "text": selection_input},
+        timeout=300,
+    )
+
+    if may_continue is not None and not await may_continue():
+        logger.info(
+            f"Selection build for chat_id={ctx.chat_id} finished after its "
+            "trigger was cancelled; not sending it."
+        )
+        return False
+
+    current_status_id = await _current_status_id(ctx)
+    selection_text = response_json.get("selection")
+    selection_params = response_json.get("params_processed") or {}
+    api_params = selection_params.get("api_params") or {}
+    adults = api_params.get("adults")
+    if isinstance(adults, str):
+        adults = int(adults)
+    adults_more_than_n = api_params.get("adults_more_than_n")
+    if isinstance(adults_more_than_n, str):
+        adults_more_than_n = int(adults_more_than_n)
+    children_num = api_params.get("child")
+    if isinstance(children_num, str):
+        children_num = int(children_num)
+    child_ages = [
+        api_params.get("child_age_1"),
+        api_params.get("child_age_2"),
+        api_params.get("child_age_3"),
+    ]
+    if isinstance(children_num, int) and children_num > 0:
+        logger.info(
+            f"Got children in request for lead with user id: {ctx.user_id}. "
+            "Checking notes."
+        )
+        notes_response = await amo_manager.get_notes(
+            source=ctx.source, contact_id=ctx.amo_id
+        )
+        notes_list = (notes_response.get("_embedded") or {}).get("notes") or []
+        notes = [n.get("params", {}).get("text", "") for n in notes_list]
+        if not any("ДЕТИ" in note for note in notes):
+            ages_str = ", ".join(str(age) for age in child_ages if age)
+            note_text = f"ДЕТИ\nколичество: {children_num}\nвозраст: {ages_str}"
+            await amo_manager.create_note(
+                source=ctx.source,
+                entity_type="leads",
+                entity_id=ctx.amo_id,
+                note=note_text,
+            )
+            logger.info(f"Added children note for {ctx.amo_id}: {note_text}")
+        else:
+            logger.info(f"Already have a note with children info for {ctx.amo_id}")
+
+    if may_continue is not None and not await may_continue():
+        return False
+
+    if not selection_text:
+        if response_json.get("reason") == "NO_TOURS_FROM_DEPARTURE":
+            message_to_send = TELEGRAM_INVALID_DEPARTURE_MESSAGE
+            logger.warning("No tours from provided departure")
+        else:
+            message_to_send = TELEGRAM_EMPTY_SELECTION_MESSAGE
+            logger.warning("Got empty selection response")
+
+        if not _may_still_message(ctx, current_status_id, "empty selection message"):
+            return False
+        if not await _send_and_mirror(
+            ctx,
+            message_to_send,
+            "outgoing empty selection message",
+            log_level=logging.WARNING,
+        ):
+            return False
+        await amo_manager.move_deal(
+            source=ctx.source,
+            lead_id=ctx.amo_id,
+            status_id_to_move=STATUS_IN_PROGRESS,
+        )
+        logger.info(f'Moved lead: {ctx.amo_id} to "in progress".')
+        return True
+
+    if adults_more_than_n == 1:
+        person_word = "человека" if adults == 1 else "человек"
+        selection_text += (
+            f"\n\nПосчитала подборку для {adults} {person_word}, если нужно для "
+            "другого количества – пожалуйста, скажите, пересчитаю."
+        )
+
+    if may_continue is not None and not await may_continue():
+        return False
+    return await _deliver_selection(
+        ctx,
+        selection_text,
+        current_status_id,
+        selections_num,
+        may_continue=may_continue,
+    )
 
 
 async def _set_awaiting_phone(ctx: _LeadContext, value: bool) -> bool:
@@ -387,6 +513,43 @@ async def _phone_reply(
             logger.error(f"Couldn't write phone to contact {contact_id}: {e}")
 
     return await _set_awaiting_phone(ctx, False)
+
+
+async def _mark_confirmation_pending(
+    chat_id: Any, params: dict[str, Any], selection_input: str
+) -> bool:
+    """Start (or restart) the one-hour wait after the initial confirmation."""
+    try:
+        row = await postgresql_manager.update_amo_lead(
+            condition=bothunter_leads_table.c.chat_id == int(chat_id),
+            update_values_dict={
+                "confirmation_requested_at": func.now(),
+                "confirmation_params": params,
+                "confirmation_selection_input": selection_input,
+                "confirmation_timeout_status": "pending",
+                "confirmation_timeout_claimed_at": None,
+                "confirmation_timeout_attempts": 0,
+                "confirmation_timeout_last_error": None,
+            },
+        )
+    except RuntimeError as e:
+        logger.error(
+            f"Couldn't schedule confirmation timeout for chat_id={chat_id}: {e}"
+        )
+        return False
+
+    if not row:
+        logger.warning(
+            f"No lead row matched when scheduling confirmation timeout for "
+            f"chat_id={chat_id}"
+        )
+        return False
+
+    logger.info(
+        f"Scheduled confirmation timeout for chat_id={chat_id} at "
+        f"{row.get('confirmation_requested_at')}"
+    )
+    return True
 
 
 # chatgpt_manager is needed only for "new_message" events
@@ -513,7 +676,27 @@ async def process_webhook_bothunter(
             amo_chat_id=amo_chat_id,
             blocked=blocked_from_db,
         )
-        await _send_and_mirror(ctx, message, "first confirming outgoing message")
+        # Persist before sending so a very fast client reply can cancel the
+        # timeout instead of racing with creation of the pending state.
+        scheduled = await _mark_confirmation_pending(
+            chat_id=chat_id,
+            params=params,
+            selection_input=notes,
+        )
+        try:
+            sent = await _send_and_mirror(
+                ctx, message, "first confirming outgoing message"
+            )
+        except Exception:
+            if scheduled:
+                await cancel_confirmation_timeout(
+                    chat_id, "initial confirmation delivery failure"
+                )
+            raise
+        if scheduled and not sent:
+            await cancel_confirmation_timeout(
+                chat_id, "initial confirmation delivery failure"
+            )
 
     # we have more than one payload only if it is batch of new_message events
     else:
@@ -826,111 +1009,11 @@ async def process_webhook_bothunter(
                 return
 
             try:
-                logger.info(
-                    f"Sending request to build_selection: "
-                    f"{json.dumps({'type': 'get_selection', 'text': messages_history_for_selection}, indent=2, ensure_ascii=False)}"
+                await build_and_deliver_selection(
+                    ctx,
+                    messages_history_for_selection,
+                    selections_num,
                 )
-
-                response_json = await session_manager.run_job(
-                    url="https://discovery-amo.ru/build_selection",
-                    payload={
-                        "type": "get_selection",
-                        "text": messages_history_for_selection,
-                    },
-                    timeout=300,
-                )
-
-                # Building the selection takes minutes, so the status dicts
-                # fetched before it are stale by now — a manager may have taken
-                # the lead over in the meantime. Re-read the deal itself.
-                current_status_id = await _current_status_id(ctx)
-
-                selection_text = response_json.get("selection")
-                # add getting selection params and addind children to AMO
-                selection_params = response_json.get("params_processed") or {}
-                api_params = selection_params.get("api_params") or {}
-                adults = api_params.get("adults")
-                if isinstance(adults, str):
-                    adults = int(adults)
-                adults_more_than_n = api_params.get("adults_more_than_n")
-                if isinstance(adults_more_than_n, str):
-                    adults_more_than_n = int(adults_more_than_n)
-                children_num = api_params.get("child")
-                child_ages = [
-                    api_params.get("child_age_1"),
-                    api_params.get("child_age_2"),
-                    api_params.get("child_age_3"),
-                ]
-                if isinstance(children_num, int) and children_num > 0:
-                    logger.info(
-                        f"Got children in request for lead with user id: {user_id}. Checking notes."
-                    )
-                    notes_response = await amo_manager.get_notes(
-                        source=source, contact_id=amo_id
-                    )
-                    notes_list = (notes_response.get("_embedded") or {}).get(
-                        "notes"
-                    ) or []
-                    notes = [n.get("params", {}).get("text", "") for n in notes_list]
-
-                    if not any("ДЕТИ" in note for note in notes):
-                        ages_str = ", ".join(str(a) for a in child_ages if a)
-                        note_text = (
-                            f"ДЕТИ\nколичество: {children_num}\nвозраст: {ages_str}"
-                        )
-                        await amo_manager.create_note(
-                            source=source,
-                            entity_type="leads",
-                            entity_id=amo_id,
-                            note=note_text,
-                        )
-                        logger.info(f"Added children note for {amo_id}: {note_text}")
-                    else:
-                        logger.info(
-                            f"Already have a note with children info for {amo_id}"
-                        )
-
-                if not selection_text:
-                    empty_reason = response_json.get("reason")
-                    if empty_reason == "NO_TOURS_FROM_DEPARTURE":
-                        message_to_send = TELEGRAM_INVALID_DEPARTURE_MESSAGE
-                        logger.warning("No tours from provided departure")
-                    # if empty reason = NO_TOURS_FOUND or if there is no reason in response
-                    else:
-                        message_to_send = TELEGRAM_EMPTY_SELECTION_MESSAGE
-                        logger.warning("Got empty selection response")
-
-                    if not _may_still_message(
-                        ctx, current_status_id, "empty selection message"
-                    ):
-                        return
-
-                    if not await _send_and_mirror(
-                        ctx,
-                        message_to_send,
-                        "outgoing empty selection message",
-                        log_level=logging.WARNING,
-                    ):
-                        return
-
-                    await amo_manager.move_deal(
-                        source=source,
-                        lead_id=amo_id,
-                        status_id_to_move=STATUS_IN_PROGRESS,
-                    )
-                    logger.info(f'Moved lead: {amo_id} to "in progress".')
-                    return
-
-                if adults_more_than_n == 1:
-                    if adults == 1:
-                        selection_text += f"\n\nПосчитала подборку для {adults} человека, если нужно для другого количества – пожалуйста, скажите, пересчитаю."
-                    else:
-                        selection_text += f"\n\nПосчитала подборку для {adults} человек, если нужно для другого количества – пожалуйста, скажите, пересчитаю."
-
-                await _deliver_selection(
-                    ctx, selection_text, current_status_id, selections_num
-                )
-
             except (
                 ClientResponseError,
                 TimeoutError,
