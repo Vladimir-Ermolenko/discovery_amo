@@ -9,19 +9,24 @@ Other event types are ignored here.
 import re
 from collections import defaultdict
 from dataclasses import dataclass
+from typing import Any, Optional
 from urllib.parse import parse_qsl
 
 from api.core.dependencies import (
     AMO_SMS_FAILED_NOTE,
+    AMO_SMS_FAILED_REASONS,
     AMO_SMS_NO_PHONE_NOTE,
     AMO_SMS_NOT_ANSWERING_SENT_NOTE,
     AMO_SMS_REACTIVATION_SENT_NOTE,
+    SMS_SENDER_FIELD_ID,
+    SMS_SETTINGS_LEAD_ID,
     SMS_TEXT_ON_NOT_ANSWERING,
     SMS_TEXT_ON_REACTIVATION,
     amo_manager,
     logger,
     plusofon_manager,
 )
+from messanger_manager.plusofon_manager import sms_errors
 from utils.task_logging import log_task_exceptions
 
 @dataclass(frozen=True)
@@ -122,6 +127,94 @@ async def _already_messaged(lead_id: str, rule: SmsRule) -> bool:
     )
 
 
+@dataclass(frozen=True)
+class SenderNumber:
+    id: int
+    # where the id came from, worded for the lead note
+    origin: str
+
+
+def _parse_number_id(value: Any) -> Optional[int]:
+    """A positive whole number, whether AMO hands it over as int or text."""
+    text = re.sub(r"\s", "", str(value)) if value is not None else ""
+    return int(text) if text.isdigit() and int(text) > 0 else None
+
+
+def _field_value(lead: Optional[dict[str, Any]], field_id: int) -> Any:
+    for field in (lead or {}).get("custom_fields_values") or []:
+        if str(field.get("field_id")) == str(field_id):
+            values = field.get("values") or []
+            return values[0].get("value") if values else None
+    return None
+
+
+async def _sender_number() -> SenderNumber:
+    """
+    Sender number for the next SMS: the field on the SMS settings lead in
+    AmoCRM if it holds a valid id, otherwise PLUSOFON_NUMBER_ID from config.
+
+    Read on every send, without caching, so a number changed in AmoCRM applies
+    to the very next SMS. A failed read never blocks the send: this flow
+    already depends on AmoCRM a few lines earlier, so falling back to config
+    adds no new way for an SMS to fail.
+    """
+    from_config = SenderNumber(plusofon_manager.default_number_id, "из config.yaml")
+    if not (SMS_SETTINGS_LEAD_ID and SMS_SENDER_FIELD_ID):
+        return from_config
+
+    try:
+        lead = await amo_manager.get_lead_info(
+            source=AMO_SOURCE, lead_id=SMS_SETTINGS_LEAD_ID
+        )
+    except Exception as e:
+        logger.warning(
+            f"Couldn't read SMS settings lead {SMS_SETTINGS_LEAD_ID}: {e}. "
+            "Using PLUSOFON_NUMBER_ID from config"
+        )
+        return from_config
+
+    value = _field_value(lead, SMS_SENDER_FIELD_ID)
+    number_id = _parse_number_id(value)
+    if number_id is None:
+        logger.warning(
+            f"SMS settings lead {SMS_SETTINGS_LEAD_ID} field {SMS_SENDER_FIELD_ID} "
+            f"holds no valid number id ({value!r}). Using PLUSOFON_NUMBER_ID from config"
+        )
+        return from_config
+    return SenderNumber(number_id, "из сделки «Настройки SMS»")
+
+
+def _failed_note(error: Exception, phone: str, sender: SenderNumber) -> str:
+    """
+    AMO_SMS_FAILED_NOTE plus, in a manager's words, what broke, where to fix
+    it and what to do; a warning if the client phone itself looks wrong; and
+    for whoever has to fix it, the provider's own reason and the sender number
+    used, so a mistyped id in AmoCRM shows up right here.
+
+    It must never contain a sent-note marker of any rule: _already_messaged
+    would then take the failure for a delivered SMS and block every retry. If
+    configured wording ever collides with one, fall back to the bare note.
+    """
+    kind = getattr(error, "kind", sms_errors.UNKNOWN)
+    detail = getattr(error, "detail", None) or str(error)
+    lines = [AMO_SMS_FAILED_NOTE, sms_errors.describe(kind, AMO_SMS_FAILED_REASONS)]
+    phone_warning = sms_errors.phone_problem(phone)
+    if phone_warning and kind != sms_errors.RECIPIENT_NUMBER:
+        lines.append(phone_warning)
+    lines.append(
+        f"Техническая причина: {detail}. "
+        f"Номер отправителя: id {sender.id}, {sender.origin}"
+    )
+    note = "\n".join(lines)
+    if any(_sent_note_marker(rule) in note for rule in SMS_RULES):
+        logger.warning(
+            f"SMS failure note for kind {kind} contains a sent-note marker, "
+            "writing the bare AMO_SMS_FAILED_NOTE instead"
+        )
+        return AMO_SMS_FAILED_NOTE
+    return note
+
+
 async def _send_sms_to_lead(lead_id: str, rule: SmsRule) -> None:
     if await _already_messaged(lead_id, rule):
         logger.info(
@@ -144,22 +237,31 @@ async def _send_sms_to_lead(lead_id: str, rule: SmsRule) -> None:
         )
         return
 
+    sender = await _sender_number()
     try:
         response = await plusofon_manager.send_sms(
-            to=phone, text=rule.text
+            to=phone, text=rule.text, number_id=sender.id
         )
     except Exception as e:
-        # the manager already folds transport and API failures into one message
-        logger.error(f"Couldn't send SMS for lead {lead_id} to {phone}: {e}")
+        # the manager folds transport and API failures into one SmsSendError,
+        # whose kind tells the manager reading the note which link broke
+        kind = getattr(e, "kind", sms_errors.UNKNOWN)
+        logger.error(
+            f"Couldn't send SMS for lead {lead_id} to {phone} [{kind}] "
+            f"from number id {sender.id} ({sender.origin}): {e}"
+        )
         await amo_manager.create_note(
             source=AMO_SOURCE,
             entity_type="leads",
             entity_id=lead_id,
-            note=AMO_SMS_FAILED_NOTE,
+            note=_failed_note(e, phone, sender),
         )
         return
 
-    logger.info(f"Sent SMS for lead {lead_id} to {phone}: {response}")
+    logger.info(
+        f"Sent SMS for lead {lead_id} to {phone} from number id {sender.id} "
+        f"({sender.origin}): {response}"
+    )
 
     # written only after a successful send, so a failure can be retried by
     # moving the lead into the stage again

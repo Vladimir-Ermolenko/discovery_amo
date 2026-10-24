@@ -106,6 +106,17 @@ telegram_alert_manager = TelegramAlertManager(
     ],
 )
 
+# alerts from the mailbox go to their own chat instead of the sales team's one;
+# the test chat keeps getting them
+email_alert_manager = TelegramAlertManager(
+    token=config["TELEGRAM_ALERT_BOT_TOKEN"],
+    worker_url=config["WORKER_URL"],
+    group_chat_ids=[
+        config["TELEGRAM_EMAIL_ALERT_CHAT_ID"],
+        config["TELEGRAM_ALERT_CHAT_ID_TEST"],
+    ],
+)
+
 TEST_USERS = [328571405, 201166622, "79231558945@c.us", "79607847744@c.us"]
 
 TELEGRAM_ERROR_MESSAGE = config["TELEGRAM_ERROR_MESSAGE"]
@@ -150,6 +161,17 @@ AMO_SMS_NOT_ANSWERING_SENT_NOTE = config["AMO_SMS_NOT_ANSWERING_SENT_NOTE"]
 AMO_SMS_REACTIVATION_SENT_NOTE = config["AMO_SMS_REACTIVATION_SENT_NOTE"]
 AMO_SMS_NO_PHONE_NOTE = config["AMO_SMS_NO_PHONE_NOTE"]
 AMO_SMS_FAILED_NOTE = config["AMO_SMS_FAILED_NOTE"]
+# Appended to AMO_SMS_FAILED_NOTE so a manager can tell from the lead which
+# link broke, e.g. {sender_number: "...", recipient_number: "..."}; keys are the
+# kinds in sms_errors.py. Optional so the code can ship before the config does:
+# any kind left out uses the wording in sms_errors.DEFAULT_REASONS.
+AMO_SMS_FAILED_REASONS = config.get("AMO_SMS_FAILED_REASONS") or {}
+
+# Where staff set the SMS sender number without a developer: a field on a
+# service lead in AmoCRM, read before every send. Both ids are optional; with
+# either missing, or the field empty or unreadable, PLUSOFON_NUMBER_ID is used.
+SMS_SETTINGS_LEAD_ID = config.get("SMS_SETTINGS_LEAD_ID")
+SMS_SENDER_FIELD_ID = config.get("SMS_SENDER_FIELD_ID")
 
 AMO_TELEGRAM_BOT_BLOCKED_NOTE = config["AMO_TELEGRAM_BOT_BLOCKED_NOTE"]
 AMO_VK_BOT_BLOCKED_NOTE = config["AMO_VK_BOT_BLOCKED_NOTE"]

@@ -3,6 +3,8 @@ from typing import Any, Optional
 
 import aiohttp
 
+from messanger_manager.plusofon_manager.sms_errors import SmsSendError, classify
+
 
 class PlusofonManager:
     """Async manager for sending SMS through the Plusofon REST API."""
@@ -44,6 +46,11 @@ class PlusofonManager:
             )
 
     @property
+    def default_number_id(self) -> int:
+        """Sender number from config.yaml, used whenever no other one is given."""
+        return self._number_id
+
+    @property
     def _headers(self) -> dict[str, str]:
         headers = {
             "Content-Type": "application/json",
@@ -61,9 +68,13 @@ class PlusofonManager:
         to: str,
         text: str,
         session: Optional[aiohttp.ClientSession] = None,
+        number_id: Optional[int] = None,
     ) -> dict[str, Any]:
         """
         Send one SMS and return the parsed response.
+
+        `number_id` picks the sender number for this one message; without it
+        the one from config.yaml is used.
 
         The body is read whatever the status code, because Plusofon puts the
         reason there and uses the codes with its own meanings: 400 is a bad
@@ -72,12 +83,12 @@ class PlusofonManager:
         reading it would throw away the only explanation we get.
 
         Raises:
-            RuntimeError: If the send failed, with whichever field carried the
-                reason.
+            SmsSendError: If the send failed, with whichever field carried the
+                reason and the kind of failure it points to.
         """
         payload: dict[str, Any] = {
             "text": text,
-            "number_id": self._number_id,
+            "number_id": number_id if number_id is not None else self._number_id,
             "to": to,
             # ask for the segment count so the log shows what each message cost
             "count_pdu": True,
@@ -100,8 +111,10 @@ class PlusofonManager:
         except (aiohttp.ClientError, asyncio.TimeoutError) as e:
             # never reached the API, so this says nothing about the request
             # itself — it is DNS, routing, a firewall or an IP allowlist
-            raise RuntimeError(
-                f"Could not reach Plusofon at {url}: {type(e).__name__}: {e}"
+            raise SmsSendError(
+                f"Could not reach Plusofon at {url}: {type(e).__name__}: {e}",
+                kind=classify(None, "", via_relay=self._relay_url is not None),
+                detail=f"нет ответа от сервиса отправки ({type(e).__name__})",
             ) from e
         finally:
             if owns_session:
@@ -114,6 +127,11 @@ class PlusofonManager:
                 if isinstance(body, dict)
                 else body
             )
-            raise RuntimeError(f"Plusofon SMS to {to} failed (HTTP {status}): {reason}")
+            raise SmsSendError(
+                f"Plusofon SMS to {to} failed (HTTP {status}): {reason}",
+                kind=classify(status, str(reason), via_relay=self._relay_url is not None),
+                status=status,
+                detail=f"{reason} (HTTP {status})",
+            )
 
         return body

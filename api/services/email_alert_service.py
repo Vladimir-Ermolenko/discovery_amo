@@ -9,7 +9,7 @@ from pathlib import Path
 
 from aiogram.exceptions import ClientDecodeError, TelegramNetworkError
 
-from api.core.dependencies import config, logger, telegram_alert_manager
+from api.core.dependencies import config, email_alert_manager, logger
 
 _EMAIL_FLAGS_RAW: list[tuple[str, list[str]]] = [
     (
@@ -218,7 +218,7 @@ async def check_email_alerts() -> None:
         alerts = await loop.run_in_executor(None, _check_email_sync)
         for flag, category, subject, sender in alerts:
             try:
-                await telegram_alert_manager.send_alert(
+                await email_alert_manager.send_alert(
                     category=category,
                     flag=flag,
                     message_text=subject,
